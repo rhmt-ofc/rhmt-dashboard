@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#16181c" />
+  <meta name="description" content="Ops deck kluster dual-VPS, pool kuota AI, dan proses PM2 milik rhmt ofc." />
+  <title>RHMT OFC · Ops Deck</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f0b74a'/%3E%3Cpath d='M9 22V10h6a4 4 0 0 1 0 8h-6m6 0 4 4' stroke='%23241a08' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./deck.css" />
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.9L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 3.9L20 15"/><path d="M20 20v-5h-5"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.5 6.5 15.5 11M8.5 17.5l7-4.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-gateway" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="m14 6 6 6-6 6"/><path d="M4 6v12"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4 7h12l-3-3M20 17H8l3 3"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5"/><path d="M12 18h7"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
+  </svg>
+
+  <header class="bar">
+    <a class="brand" href="#top" aria-label="RHMT OFC Ops Deck">
+      <span class="brand-mark">RH</span>
+      <span>
+        <span class="brand-name">rhmt ofc · Ops Deck</span><br />
+        <span class="brand-sub" id="clock">--:--:-- WIB</span>
+      </span>
+    </a>
+    <label class="search" id="filterBar">
+      <svg class="i"><use href="#i-search"/></svg>
+      <span class="vh">Filter akun, proses, log</span>
+      <input id="filter" type="search" placeholder="Filter akun, proses, log" autocomplete="off" />
+      <span class="kbd">Ctrl K</span>
+    </label>
+    <div class="seg hide-m" role="group" aria-label="Interval polling">
+      <button type="button" data-poll="1000" aria-pressed="false">1s</button>
+      <button type="button" data-poll="2000" aria-pressed="true">2s</button>
+      <button type="button" data-poll="5000" aria-pressed="false">5s</button>
+    </div>
+    <button class="btn btn--icon show-m" type="button" id="searchToggleBtn" aria-label="Buka filter" aria-expanded="false" aria-controls="filterBar" title="Filter akun, proses, log">
+      <svg class="i"><use href="#i-search"/></svg>
+    </button>
+    <button class="btn btn--icon" type="button" id="pauseBtn" aria-label="Jeda polling" title="Jeda polling">
+      <svg class="i"><use href="#i-pause"/></svg>
+    </button>
+    <button class="btn btn--icon hide-m" type="button" id="exportBtn" aria-label="Export snapshot JSON" title="Export snapshot JSON">
+      <svg class="i"><use href="#i-download"/></svg>
+    </button>
+    <a class="btn hide-m" href="/task-map"><svg class="i"><use href="#i-map"/></svg>Task Map</a>
+    <button class="btn btn--primary" type="button" id="syncBtn">
+      <svg class="i ico"><use href="#i-refresh"/></svg><svg class="i spin"><use href="#i-refresh"/></svg>
+      <span>Sync kuota</span>
+    </button>
+  </header>
+
+  <main class="deck" id="top">
+    <!-- Verdict -->
+    <section class="card verdict s12" id="verdict" data-state="ok" aria-live="polite">
+      <div class="verdict-state">
+        <div class="pulse"><svg class="i" id="verdictIcon"><use href="#i-check"/></svg></div>
+        <div>
+          <h1 id="verdictTitle">Membaca kluster…</h1>
+          <p id="verdictText">Menghubungkan ke VPS-1 dan VPS-2.</p>
+        </div>
+      </div>
+      <dl class="facts">
+        <div class="fact"><dt>Model aktif</dt><dd class="amber" id="fModel">--</dd></div>
+        <div class="fact"><dt>Akun berjalan</dt><dd id="fAcct">--</dd></div>
+        <div class="fact"><dt>Uptime worker</dt><dd id="fUptime">--</dd></div>
+        <div class="fact"><dt>Latensi API</dt><dd id="fRtt">--</dd></div>
+      </dl>
+    </section>
+
+    <!-- Nodes -->
+    <article class="card s4" id="node1">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-gateway"/></svg>VPS-1 · Gateway</h2>
+          <div class="card-sub" id="n1Sub">--</div>
+        </div>
+        <span class="tag" id="n1Tag">--</span>
+      </div>
+      <div class="meters">
+        <div><div class="meter-top"><span class="meter-label">Memori</span><span class="meter-val" id="n1RamV">--</span></div><div class="track"><div class="fill" id="n1Ram"></div></div></div>
+        <div><div class="meter-top"><span class="meter-label">Load 1m per core</span><span class="meter-val" id="n1LoadV">--</span></div><div class="track"><div class="fill" id="n1Load"></div></div></div>
+      </div>
+      <div class="node-foot" id="n1Foot"><span class="skel" style="width:70%"></span></div>
+    </article>
+
+    <article class="card s4" id="node2">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-server"/></svg>VPS-2 · Worker</h2>
+          <div class="card-sub" id="n2Sub">--</div>
+        </div>
+        <span class="tag" id="n2Tag">--</span>
+      </div>
+      <div class="meters">
+        <div><div class="meter-top"><span class="meter-label">CPU</span><span class="meter-val" id="n2CpuV">--</span></div><div class="track"><div class="fill" id="n2Cpu"></div></div></div>
+        <div><div class="meter-top"><span class="meter-label">Memori</span><span class="meter-val" id="n2RamV">--</span></div><div class="track"><div class="fill" id="n2Ram"></div></div></div>
+        <div><div class="meter-top"><span class="meter-label">NVMe</span><span class="meter-val" id="n2DiskV">--</span></div><div class="track"><div class="fill" id="n2Disk"></div></div></div>
+      </div>
+      <div class="node-foot" id="n2Foot"><span class="skel" style="width:70%"></span></div>
+    </article>
+
+    <article class="card s4 pick" id="pick">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-rotate"/></svg>Rotasi berikutnya</h2>
+          <div class="card-sub">Akun dengan sisa kuota terendah paling tinggi</div>
+        </div>
+        <span class="tag cool plain" id="pickTag">--</span>
+      </div>
+      <div class="pick-name" id="pickName"><span class="skel" style="width:50%;height:28px"></span></div>
+      <div class="pick-mail" id="pickMail"></div>
+      <p class="pick-why" id="pickWhy"></p>
+      <dl class="pick-grid" id="pickGrid"></dl>
+    </article>
+
+    <!-- Telemetry -->
+    <article class="card s8" id="telemetry">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-pulse"/></svg>Telemetri VPS-2</h2>
+          <div class="card-sub" id="chartSub">60 sampel · jendela 2 menit</div>
+        </div>
+        <div class="seg" role="group" aria-label="Mode grafik">
+          <button type="button" data-mode="dual" aria-pressed="true">CPU + RAM</button>
+          <button type="button" data-mode="net" aria-pressed="false">Jaringan</button>
+        </div>
+      </div>
+      <div class="readout" id="readout">
+        <span class="key"><i></i>CPU</span><span class="key"><i class="c"></i>RAM</span>
+      </div>
+      <div class="stage" id="stage" tabindex="0" aria-label="Grafik interaktif telemetri VPS-2; gunakan panah kiri atau kanan untuk memeriksa sampel">
+        <canvas id="chart" role="img" aria-label="Grafik telemetri CPU, RAM, dan jaringan"></canvas>
+        <div class="chart-empty" id="chartEmpty" hidden>Menunggu sampel telemetri berikutnya…</div>
+        <div class="tip" id="tip"></div>
+      </div>
+    </article>
+
+    <article class="card s4" id="resets">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-clock"/></svg>Antrean reset</h2>
+          <div class="card-sub">Kuota yang belum penuh, urut paling cepat</div>
+        </div>
+      </div>
+      <ol class="timeline" id="timeline"><li><span class="skel" style="grid-column:1/-1"></span></li></ol>
+    </article>
+
+    <!-- Quota matrix -->
+    <article class="card s12" id="quota">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-grid"/></svg>Matriks kuota AI</h2>
+          <div class="card-sub" id="quotaSub">Menyinkronkan…</div>
+        </div>
+        <span class="tag plain" id="quotaCount">-- akun</span>
+      </div>
+      <div class="scroll-x">
+        <table class="matrix">
+          <thead><tr><th>Akun</th><th>Gemini 5 jam</th><th>Gemini mingguan</th><th>Claude 5 jam</th><th>Claude mingguan</th><th>Status</th></tr></thead>
+          <tbody id="matrix"><tr><td colspan="6"><span class="skel"></span></td></tr></tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- Processes + logs -->
+    <article class="card s7" id="procs">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-cpu"/></svg>Proses VPS-2</h2>
+          <div class="card-sub" id="procSub">PM2 + top CPU</div>
+        </div>
+        <span class="tag" id="pm2Tag">--</span>
+      </div>
+      <div class="scroll-x">
+        <table class="proc-table">
+          <thead><tr>
+            <th aria-sort="none"><button class="sort" type="button" data-sort="name">Proses</button></th>
+            <th>Status</th>
+            <th class="r" aria-sort="descending"><button class="sort" type="button" data-sort="cpu">CPU ↓</button></th>
+            <th class="r" aria-sort="none"><button class="sort" type="button" data-sort="mem">Memori</button></th>
+            <th class="r col-m">Uptime</th>
+          </tr></thead>
+          <tbody id="procBody"><tr><td colspan="5"><span class="skel"></span></td></tr></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="card s5" id="logs">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-term"/></svg>Log PM2</h2>
+          <div class="card-sub" id="logSub">35 baris terakhir</div>
+        </div>
+        <label><span class="vh">Pilih proses</span><select class="select" id="logProc"><option>rhmt-dashboard</option></select></label>
+      </div>
+      <div class="log" id="logBox" tabindex="0" aria-label="Isi log">Memuat log…</div>
+    </article>
+  </main>
+
+  <nav class="dock" aria-label="Navigasi bagian">
+    <a href="#top" class="on"><svg class="i"><use href="#i-home"/></svg>Ringkas</a>
+    <a href="#telemetry"><svg class="i"><use href="#i-pulse"/></svg>Grafik</a>
+    <a href="#quota"><svg class="i"><use href="#i-grid"/></svg>Kuota</a>
+    <a href="#procs"><svg class="i"><use href="#i-cpu"/></svg>Proses</a>
+    <a href="/task-map"><svg class="i"><use href="#i-map"/></svg>Tasks</a>
+  </nav>
+
+  <div class="toast" id="toast" role="status"><svg class="i"><use href="#i-check"/></svg><span></span></div>
+
+  <script src="./deck.js" defer></script>
+</body>
+</html>

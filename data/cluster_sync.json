@@ -1,0 +1,167 @@
+{
+  "updatedAt": "2026-11-14T15:45:00.000Z",
+  "activeAccount": "rohmatulloh.ke2",
+  "activeEmail": "rohmatulloh.ke2@gmail.com",
+  "activeModel": "gemini-3.8-flash-high",
+  "accounts": [
+    {
+      "name": "rohmatulloh.ke2",
+      "alias": "akun2",
+      "email": "rohmatulloh.ke2@gmail.com",
+      "isActive": true,
+      "details": {
+        "geminiWeekly": {
+          "pct": "97%",
+          "reset": "2026-11-21 11:10:32",
+          "disabled": false
+        },
+        "gemini5h": {
+          "pct": "92%",
+          "reset": "2026-11-14 16:10:32",
+          "disabled": false
+        },
+        "claudeWeekly": {
+          "pct": "100%",
+          "reset": "2026-11-21 15:44:05",
+          "disabled": false
+        },
+        "claude5h": {
+          "pct": "100%",
+          "reset": "2026-11-14 20:44:05",
+          "disabled": false
+        }
+      },
+      "success": true
+    },
+    {
+      "name": "rhteaster",
+      "alias": "rhteaster",
+      "email": "rhteaster@gmail.com",
+      "isActive": false,
+      "details": {
+        "geminiWeekly": {
+          "pct": "95%",
+          "reset": "2026-11-21 04:21:04",
+          "disabled": false
+        },
+        "gemini5h": {
+          "pct": "92%",
+          "reset": "2026-11-14 14:21:04",
+          "disabled": false
+        },
+        "claudeWeekly": {
+          "pct": "50%",
+          "reset": "2026-11-19 14:31:58",
+          "disabled": false
+        },
+        "claude5h": {
+          "pct": "100%",
+          "reset": "2026-11-14 15:27:26",
+          "disabled": false
+        }
+      },
+      "success": true
+    },
+    {
+      "name": "vynaa9",
+      "alias": "rhmt",
+      "email": "vynaa9@gmail.com",
+      "isActive": false,
+      "details": {
+        "geminiWeekly": {
+          "pct": "95%",
+          "reset": "2026-11-21 04:21:04",
+          "disabled": false
+        },
+        "gemini5h": {
+          "pct": "92%",
+          "reset": "2026-11-14 14:21:04",
+          "disabled": false
+        },
+        "claudeWeekly": {
+          "pct": "50%",
+          "reset": "2026-11-19 14:31:58",
+          "disabled": false
+        },
+        "claude5h": {
+          "pct": "100%",
+          "reset": "2026-11-14 15:27:26",
+          "disabled": false
+        }
+      },
+      "success": true
+    },
+    {
+      "name": "raienginee",
+      "alias": "rai",
+      "email": "raienginee@gmail.com",
+      "isActive": false,
+      "details": {
+        "geminiWeekly": {
+          "pct": "95%",
+          "reset": "2026-11-21 04:21:04",
+          "disabled": false
+        },
+        "gemini5h": {
+          "pct": "92%",
+          "reset": "2026-11-14 14:21:04",
+          "disabled": false
+        },
+        "claudeWeekly": {
+          "pct": "50%",
+          "reset": "2026-11-19 14:31:58",
+          "disabled": false
+        },
+        "claude5h": {
+          "pct": "100%",
+          "reset": "2026-11-14 15:27:26",
+          "disabled": false
+        }
+      },
+      "success": true
+    },
+    {
+      "name": "anuadalah500",
+      "alias": "anuadlh",
+      "email": "anuadalahpokonya500@gmail.com",
+      "isActive": false,
+      "details": {
+        "geminiWeekly": {
+          "pct": "95%",
+          "reset": "2026-11-21 04:21:04",
+          "disabled": false
+        },
+        "gemini5h": {
+          "pct": "92%",
+          "reset": "2026-11-14 14:21:04",
+          "disabled": false
+        },
+        "claudeWeekly": {
+          "pct": "50%",
+          "reset": "2026-11-19 14:31:58",
+          "disabled": false
+        },
+        "claude5h": {
+          "pct": "100%",
+          "reset": "2026-11-14 15:27:26",
+          "disabled": false
+        }
+      },
+      "success": true
+    }
+  ],
+  "vps1": {
+    "uptime": 19049,
+    "cores": 2,
+    "loadavg": [
+      0.99,
+      1.08,
+      1.09
+    ],
+    "ram": {
+      "used": 570,
+      "total": 2048,
+      "pct": 28
+    }
+  }
+}

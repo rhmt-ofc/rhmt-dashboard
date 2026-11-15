@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Instrumen telemetri kluster dual-VPS, pool kuota model AI, dan pemantauan proses PM2 milik rhmt ofc." />
+  <title>RHMT OFC: Cluster Control</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e0af68' stroke-width='2'%3E%3Crect x='3' y='3' width='7' height='7' rx='1'/%3E%3Crect x='14' y='3' width='7' height='7' rx='1'/%3E%3Crect x='3' y='14' width='7' height='7' rx='1'/%3E%3Crect x='14' y='14' width='7' height='7' rx='1'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./tokens.css" />
+  <link rel="stylesheet" href="./base.css" />
+  <link rel="stylesheet" href="./console.css" />
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleDrawer(false)"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+      <div>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+              <rect x="14" y="14" width="7" height="7" rx="1"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">rhmt ofc</div>
+            <div class="brand-sub">rhmt.biz.id</div>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          <a class="nav-item active" href="#sec-top" onclick="toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+              <span>Cluster Control</span>
+            </span>
+          </a>
+          <a class="nav-item nav-taskmap" href="/task-map" onclick="toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3"/></svg>
+              <span>Task Map</span>
+            </span>
+            <span class="nav-count">Live</span>
+          </a>
+          <a class="nav-item" href="#sec-telemetry" onclick="toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span>Telemetry</span>
+            </span>
+            <span class="nav-count" id="navSamples">60</span>
+          </a>
+          <a class="nav-item" href="#sec-accounts" onclick="toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              <span>AI Accounts</span>
+            </span>
+            <span class="nav-count" id="navAccts">5</span>
+          </a>
+          <a class="nav-item" href="#sec-processes" onclick="toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <span>Processes</span>
+            </span>
+            <span class="nav-count" id="navProcs">--</span>
+          </a>
+          <a class="nav-item" href="#sec-logs" onclick="switchRightTab('logs'); toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              <span>Console Logs</span>
+            </span>
+          </a>
+          <button class="nav-item" type="button" onclick="exportSnapshot(); toggleDrawer(false)">
+            <span class="nav-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export JSON</span>
+            </span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-card">
+        <div class="sidebar-card-label">Model aktif</div>
+        <div class="sidebar-card-value" id="sideModelTitle">Memuat…</div>
+        <div class="sidebar-card-desc" id="sideModelDesc">Sinkronisasi pool kuota kluster…</div>
+        <button class="btn btn--primary btn--compact" type="button" onclick="refreshAll()">
+          <span>Sync Cluster</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-area" id="sec-top">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-btn" type="button" aria-label="Buka menu navigasi" onclick="toggleDrawer(true)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="search-box">
+            <div class="search-inner">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <label class="visually-hidden" for="globalFilter">Filter proses, akun, atau log</label>
+              <input type="text" id="globalFilter" placeholder="Filter proses, akun, log…" oninput="applyFilter()" />
+            </div>
+            <span class="kbd-badge">Ctrl K</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <a href="/task-map" class="btn btn--compact">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3"/></svg>
+            <span>Task Map</span>
+          </a>
+          <button class="icon-btn" type="button" title="Jeda atau lanjutkan polling" aria-label="Jeda atau lanjutkan polling" onclick="togglePause()" id="pauseIconBtn">
+            <span class="status-dot" id="liveNotifDot" aria-hidden="true"></span>
+          </button>
+          <div class="profile-pill">
+            <div class="avatar" aria-hidden="true">RH</div>
+            <div>
+              <div class="profile-name">Tuan Rahmat</div>
+              <div class="profile-sub">rhmt ofc</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Compact Instrumentation Header Strip (Density over Drama) -->
+      <section class="instrument-strip" aria-label="Ringkasan instrumen kluster">
+        <div class="instrument-top">
+          <div>
+            <h1 class="instrument-title">RHMT OFC Cluster Control</h1>
+            <p class="instrument-lead" id="heroStatusLine">Menghubungkan telemetri dual-node VPS…</p>
+          </div>
+          <div class="instrument-actions">
+            <span class="chip ok" id="clusterHealthChip">Sinkronisasi aktif</span>
+            <button class="btn btn--primary btn--compact" type="button" onclick="refreshAll()">Refresh Data</button>
+          </div>
+        </div>
+
+        <div class="ledger-row">
+          <div class="ledger-cell">
+            <span class="ledger-key">Model aktif</span>
+            <span class="ledger-val" id="ledgerModel">--</span>
+          </div>
+          <div class="ledger-cell">
+            <span class="ledger-key">Gateway VPS-1</span>
+            <span class="ledger-val operator" id="ledgerPool">--</span>
+          </div>
+          <div class="ledger-cell">
+            <span class="ledger-key">Host eksekutor</span>
+            <span class="ledger-val" id="ledgerHost">--</span>
+          </div>
+          <div class="ledger-cell">
+            <span class="ledger-key">Uptime dan latensi</span>
+            <span class="ledger-val" id="ledgerUptime">--</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Unified Hairline Stat Tiles -->
+      <section class="panels kpi-grid" aria-label="Metrik utama server">
+        <article class="kpi-cell">
+          <div class="kpi-meta">
+            <div class="kpi-label">VPS-2 CPU Load</div>
+            <div class="kpi-num" id="kpiCpu">--%</div>
+            <div class="kpi-delta" id="kpiCpuSub">Memuat…</div>
+          </div>
+          <div class="spark-wrap"><canvas id="sparkCpu" aria-hidden="true"></canvas></div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-meta">
+            <div class="kpi-label">VPS-2 Free RAM</div>
+            <div class="kpi-num" id="kpiRam">-- GB</div>
+            <div class="kpi-delta" id="kpiRamSub">Memuat…</div>
+          </div>
+          <div class="spark-wrap"><canvas id="sparkRam" aria-hidden="true"></canvas></div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-meta">
+            <div class="kpi-label">VPS-1 Gateway</div>
+            <div class="kpi-num" id="kpiV1">-- MB</div>
+            <div class="kpi-delta" id="kpiV1Sub">Memuat…</div>
+          </div>
+          <div class="spark-wrap"><canvas id="sparkNet" aria-hidden="true"></canvas></div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-meta">
+            <div class="kpi-label">NVMe Storage</div>
+            <div class="kpi-num" id="kpiDisk">-- GB</div>
+            <div class="kpi-delta" id="kpiDiskSub">Memuat…</div>
+          </div>
+          <div class="spark-wrap"><canvas id="sparkLoad" aria-hidden="true"></canvas></div>
+        </article>
+      </section>
+
+      <!-- Middle Grid: Telemetry Chart & Account Pool -->
+      <section class="mid-grid">
+        <article class="panel-card" id="sec-telemetry">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Cluster Telemetry</h2>
+              <div class="card-sub" id="chartSub">CPU dan RAM dalam 60 sampel langsung</div>
+            </div>
+            <div class="head-actions">
+              <div class="legend-inline">
+                <span class="leg-item"><span class="leg-swatch secondary" aria-hidden="true"></span><span id="legPrimary">Beban prosesor</span></span>
+                <span class="leg-item"><span class="leg-swatch primary" aria-hidden="true"></span><span id="legSecondary">Memori terpakai</span></span>
+              </div>
+              <label class="visually-hidden" for="chartMode">Mode grafik</label>
+              <select class="pill-select" id="chartMode" onchange="changeChartMode(this.value)">
+                <option value="dual">Prosesor dan Memori</option>
+                <option value="netKb">Jaringan KB/s</option>
+              </select>
+              <label class="visually-hidden" for="pollSelect">Interval polling</label>
+              <select class="pill-select" id="pollSelect" onchange="changePoll(this.value)">
+                <option value="1000">1s poll</option>
+                <option value="2000" selected>2s poll</option>
+                <option value="5000">5s poll</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chart-readout" id="chartReadout">
+            <span>Sampel terkini: memuat…</span>
+            <span>Hover atau sentuh grafik untuk inspeksi</span>
+          </div>
+
+          <div class="chart-stage" id="chartStage">
+            <canvas id="mainChart" aria-label="Grafik telemetri penggunaan CPU, RAM, dan jaringan server"></canvas>
+            <div class="chart-tooltip" id="chartTooltip"></div>
+          </div>
+        </article>
+
+        <article class="panel-card" id="sec-accounts">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">AI Account Quota Pool</h2>
+              <div class="card-sub" id="quotaAgeNote">Mengambil kuota real-time…</div>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn--compact" type="button" id="syncQuotaBtn" onclick="triggerQuotaRefresh()">Sync Kuota</button>
+              <span class="chip cool" id="acctPoolBadge">0 akun</span>
+            </div>
+          </div>
+          <div class="acct-list" id="acctList"></div>
+          <div class="acct-detail-box" id="acctDetailBox"></div>
+        </article>
+      </section>
+
+      <!-- Bottom Grid: Process Table & Calendar / Console Logs -->
+      <section class="bot-grid">
+        <article class="panel-card" id="sec-processes">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">PM2 dan Proses Aktif</h2>
+              <div class="card-sub" id="procSub">Telemetri proses langsung di VPS-2</div>
+            </div>
+            <span class="chip ok" id="pm2StatusTag">Memuat…</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th aria-sort="none"><button type="button" class="sort-btn" onclick="sortProcesses('name')">Service / Proses</button></th>
+                  <th aria-sort="none">Status</th>
+                  <th class="num-col" aria-sort="descending"><button type="button" class="sort-btn" onclick="sortProcesses('cpu')">CPU %</button></th>
+                  <th class="num-col" aria-sort="none"><button type="button" class="sort-btn" onclick="sortProcesses('mem')">Memori</button></th>
+                  <th class="num-col col-pid">PID / Uptime</th>
+                </tr>
+              </thead>
+              <tbody id="procTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel-card" id="sec-logs">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="rightCardTitle">Jadwal Reset Kuota</h2>
+              <div class="card-sub" id="rightCardSub">Kalender reset dan log proses</div>
+            </div>
+            <div class="tab-row">
+              <button class="tab-btn active" type="button" id="tabCalBtn" onclick="switchRightTab('cal')">Kalender</button>
+              <button class="tab-btn" type="button" id="tabLogBtn" onclick="switchRightTab('logs')">Log</button>
+            </div>
+          </div>
+
+          <div class="cal-wrap" id="calWrap">
+            <div class="cal-grid" id="calGrid"></div>
+            <div class="cal-legend">
+              <span class="cal-leg-item"><span class="cal-swatch-today" aria-hidden="true"></span><span>Hari ini</span></span>
+              <span class="cal-leg-item"><span class="cal-swatch-reset" aria-hidden="true"></span><span>Jadwal reset kuota</span></span>
+            </div>
+            <div class="cal-upcoming" id="calUpcoming"></div>
+          </div>
+
+          <div class="log-well" id="logWell">Memuat log server…</div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let pollMs = 2000;
+    let paused = false;
+    let chartMode = 'dual';
+    let rightTab = 'cal';
+    let timer = null;
+    let latestTelemetry = [];
+    let latestPayload = null;
+    let latestLogs = { out: [], err: [] };
+    let selectedAcctIdx = 0;
+    let hoverIdx = -1;
+    let filterText = '';
+    let lastRttMs = 0;
+    let procSort = { key: 'cpu', dir: 'desc' };
+
+    function cssToken(name, fallback) {
+      const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return val || fallback;
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function fmtUptime(sec) {
+      if (!sec && sec !== 0) return '--';
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return h + 'h ' + m + 'm';
+    }
+
+    function fmtResetCountdown(resetStr) {
+      if (!resetStr) return '--';
+      const target = new Date(resetStr.replace(' ', 'T') + 'Z');
+      if (isNaN(target.getTime())) return resetStr;
+      const diffMs = target.getTime() - Date.now();
+      if (diffMs <= 0) return 'Reset siap';
+      const h = Math.floor(diffMs / 3600000);
+      const m = Math.floor((diffMs % 3600000) / 60000);
+      if (h >= 24) return Math.floor(h / 24) + 'd ' + (h % 24) + 'h';
+      return h + 'h ' + m + 'm';
+    }
+
+    function toggleDrawer(open) {
+      document.getElementById('sidebar').classList.toggle('open', open);
+      document.getElementById('sidebarBackdrop').classList.toggle('open', open);
+    }
+
+    function switchRightTab(tab) {
+      rightTab = tab;
+      const isLogs = tab === 'logs';
+      document.getElementById('tabCalBtn').classList.toggle('active', !isLogs);
+      document.getElementById('tabLogBtn').classList.toggle('active', isLogs);
+      document.getElementById('calWrap').classList.toggle('hide', isLogs);
+      document.getElementById('logWell').classList.toggle('show', isLogs);
+      document.getElementById('rightCardTitle').textContent = isLogs ? 'Live Console Logs' : 'Jadwal Reset Kuota';
+      if (isLogs) fetchLogs();
+    }
+
+    function changeChartMode(mode) {
+      chartMode = mode;
+      hoverIdx = -1;
+      if (mode === 'netKb') {
+        document.getElementById('legPrimary').textContent = 'Jaringan KB/s';
+        document.getElementById('legSecondary').textContent = 'Skala puncak';
+        document.getElementById('chartSub').textContent = 'Throughput jaringan KB/s dalam 60 sampel';
+      } else {
+        document.getElementById('legPrimary').textContent = 'Beban prosesor';
+        document.getElementById('legSecondary').textContent = 'Memori terpakai';
+        document.getElementById('chartSub').textContent = 'CPU dan RAM dalam 60 sampel langsung';
+      }
+      drawMainChart(latestTelemetry);
+    }
+
+    function changePoll(ms) {
+      pollMs = Number(ms) || 2000;
+      restartTimer();
+    }
+
+    function togglePause() {
+      paused = !paused;
+      document.getElementById('liveNotifDot').classList.toggle('paused', paused);
+      document.getElementById('clusterHealthChip').textContent = paused ? 'Polling dijeda' : 'Sinkronisasi aktif';
+      document.getElementById('clusterHealthChip').className = paused ? 'chip amber' : 'chip ok';
+    }
+
+    function applyFilter() {
+      filterText = document.getElementById('globalFilter').value.trim().toLowerCase();
+      if (latestPayload) {
+        renderAccounts(latestPayload);
+        renderProcesses(latestPayload);
+      }
+      renderLogs();
+    }
+
+    function sortProcesses(key) {
+      if (procSort.key === key) {
+        procSort.dir = procSort.dir === 'desc' ? 'asc' : 'desc';
+      } else {
+        procSort.key = key;
+        procSort.dir = key === 'name' ? 'asc' : 'desc';
+      }
+      if (latestPayload) renderProcesses(latestPayload);
+    }
+
+    function drawSpark(id, vals, tokenName) {
+      const c = document.getElementById(id);
+      if (!c) return;
+      const r = c.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      c.width = Math.max(1, r.width) * dpr;
+      c.height = Math.max(1, r.height) * dpr;
+      const ctx = c.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const w = r.width, h = r.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!vals || vals.length < 2) return;
+      const min = Math.min(...vals);
+      const max = Math.max(min + 1, ...vals);
+      ctx.beginPath();
+      vals.forEach((v, i) => {
+        const x = (i / (vals.length - 1)) * w;
+        const y = h - 3 - ((v - min) / (max - min)) * (h - 6);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = cssToken(tokenName, '#7aa2f7');
+      ctx.lineWidth = 1.75;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    function drawMainChart(points) {
+      const canvas = document.getElementById('mainChart');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, rect.width) * dpr;
+      canvas.height = Math.max(1, rect.height) * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!points || !points.length) return;
+
+      const ruleCol = cssToken('--color-rule', '#444');
+      const mutedCol = cssToken('--color-muted', '#999');
+      const coolCol = cssToken('--color-cool', '#7aa2f7');
+      const accentCol = cssToken('--color-accent', '#e0af68');
+      const inkCol = cssToken('--color-ink', '#eee');
+
+      const padL = 42, padR = 14, padT = 14, padB = 26;
+      const cw = Math.max(40, w - padL - padR);
+      const ch = Math.max(40, h - padT - padB);
+
+      const s1 = points.map(p => Math.max(0, Number(chartMode === 'netKb' ? p.netKb : p.cpu) || 0));
+      const s2 = points.map(p => Math.max(0, Number(chartMode === 'netKb' ? p.netKb : p.ram) || 0));
+      const maxVal = chartMode === 'netKb' ? Math.max(20, Math.ceil(Math.max(...s1) * 1.25 / 10) * 10) : 100;
+
+      ctx.font = '11px Atkinson Hyperlegible Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      [0, 0.25, 0.5, 0.75, 1].forEach(frac => {
+        const y = padT + ch - frac * ch;
+        ctx.strokeStyle = ruleCol;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+        ctx.fillStyle = mutedCol;
+        ctx.fillText(chartMode === 'netKb' ? Math.round(maxVal * frac) + 'K' : Math.round(maxVal * frac) + '%', padL - 6, y);
+      });
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = mutedCol;
+      const idxs = [0, Math.floor(points.length * 0.25), Math.floor(points.length * 0.5), Math.floor(points.length * 0.75), points.length - 1];
+      idxs.forEach(idx => {
+        const x = padL + (idx / Math.max(1, points.length - 1)) * cw;
+        ctx.fillText((points[idx]?.time || '').slice(0, 5), Math.max(padL + 16, Math.min(padL + cw - 16, x)), padT + ch + 8);
+      });
+
+      const toPts = arr => arr.map((v, i) => ({
+        x: padL + (i / Math.max(1, arr.length - 1)) * cw,
+        y: Math.max(padT, Math.min(padT + ch, padT + ch - (Math.min(v, maxVal) / maxVal) * ch))
+      }));
+      const pts1 = toPts(s1);
+      const pts2 = toPts(s2);
+
+      const drawStroke = (pts, color) => {
+        ctx.beginPath();
+        pts.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      };
+
+      if (chartMode === 'dual') drawStroke(pts2, coolCol);
+      drawStroke(pts1, accentCol);
+
+      const latestPt = points[points.length - 1] || {};
+      const readoutEl = document.getElementById('chartReadout');
+      if (readoutEl) {
+        readoutEl.innerHTML = `<span>Sampel: ${esc(latestPt.time || '--')} WIB</span><span>CPU ${latestPt.cpu ?? 0}% · RAM ${latestPt.ram ?? 0}% · NET ${latestPt.netKb ?? 0} KB/s</span>`;
+      }
+
+      const tt = document.getElementById('chartTooltip');
+      if (hoverIdx >= 0 && hoverIdx < points.length) {
+        const hp = pts1[hoverIdx];
+        const p = points[hoverIdx];
+        ctx.strokeStyle = mutedCol;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(hp.x, padT); ctx.lineTo(hp.x, padT + ch); ctx.stroke();
+
+        ctx.beginPath(); ctx.arc(hp.x, hp.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = inkCol; ctx.fill();
+        ctx.beginPath(); ctx.arc(hp.x, hp.y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = accentCol; ctx.fill();
+
+        tt.innerHTML = `<div>${esc(p.time || '')} WIB · CPU ${p.cpu}% · RAM ${p.ram}% · ${p.netKb} KB/s</div>`;
+        tt.style.left = Math.min(Math.max(8, rect.width - 230), Math.max(46, hp.x - 105)) + 'px';
+        tt.style.top = '6px';
+        tt.classList.add('show');
+      } else {
+        const hp = pts1[pts1.length - 1];
+        ctx.beginPath(); ctx.arc(hp.x, hp.y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = accentCol; ctx.fill();
+        tt.classList.remove('show');
+      }
+    }
+
+    function bindChartPointer() {
+      const stage = document.getElementById('chartStage');
+      const move = clientX => {
+        if (!latestTelemetry.length) return;
+        const r = stage.getBoundingClientRect();
+        const rel = Math.max(0, Math.min(1, (clientX - r.left - 42) / Math.max(1, r.width - 56)));
+        hoverIdx = Math.round(rel * (latestTelemetry.length - 1));
+        drawMainChart(latestTelemetry);
+      };
+      stage.addEventListener('mousemove', e => move(e.clientX));
+      stage.addEventListener('touchstart', e => { if (e.touches[0]) move(e.touches[0].clientX); }, { passive: true });
+      stage.addEventListener('touchmove', e => { if (e.touches[0]) move(e.touches[0].clientX); }, { passive: true });
+      stage.addEventListener('mouseleave', () => { hoverIdx = -1; drawMainChart(latestTelemetry); });
+    }
+
+    let userSelectedAcct = false;
+
+    function selectAccount(i) {
+      userSelectedAcct = true;
+      selectedAcctIdx = i;
+      if (latestPayload) renderAccounts(latestPayload);
+    }
+
+    function fmtAgo(isoStr) {
+      if (!isoStr) return 'Menyinkronkan…';
+      const sec = Math.max(0, Math.round((Date.now() - new Date(isoStr).getTime()) / 1000));
+      if (sec < 60) return `Sinkronisasi live ${sec}s lalu`;
+      const m = Math.floor(sec / 60);
+      return `Sinkronisasi live ${m}m lalu`;
+    }
+
+    function bucketBarCls(pctNum, disabled) {
+      if (disabled || pctNum === 0) return 'bad';
+      if (pctNum !== null && pctNum < 50) return 'amber';
+      if (pctNum !== null && pctNum >= 85) return 'ok';
+      return '';
+    }
+
+    function renderQuotaTile(label, bucket) {
+      const pctNum = bucket?.pctNum ?? (bucket?.pct ? parseInt(bucket.pct, 10) : null);
+      const pctTxt = bucket?.pct || '--';
+      const subTxt = bucket?.note || (bucket?.reset ? `Reset ${fmtResetCountdown(bucket.reset)}` : '--');
+      const barWidth = pctNum === null ? 0 : Math.max(0, Math.min(100, pctNum));
+      const barCls = bucketBarCls(pctNum, bucket?.disabled);
+      return `
+        <div class="quota-tile">
+          <div class="quota-tile-top">
+            <span class="quota-tile-name">${esc(label)}</span>
+            <span class="quota-tile-pct">${esc(pctTxt)}</span>
+          </div>
+          <div class="quota-bar-track"><div class="quota-bar-fill ${barCls}" style="width:${barWidth}%;"></div></div>
+          <div class="quota-tile-sub">${esc(subTxt)}</div>
+        </div>
+      `;
+    }
+
+    function renderAccounts(data) {
+      const all = data.accounts || [];
+      const list = filterText ? all.filter(a => (a.alias + ' ' + a.email).toLowerCase().includes(filterText)) : all;
+      document.getElementById('navAccts').textContent = all.length;
+      document.getElementById('acctPoolBadge').textContent = `${all.length} akun`;
+
+      const ageEl = document.getElementById('quotaAgeNote');
+      if (ageEl) {
+        ageEl.textContent = data.quotaRefreshing ? 'Menyinkronkan kuota live…' : fmtAgo(data.quotaUpdatedAt);
+      }
+
+      if (!userSelectedAcct && list.length) {
+        const actIdx = list.findIndex(a => a.isActive);
+        if (actIdx >= 0) selectedAcctIdx = actIdx;
+      }
+      if (selectedAcctIdx >= list.length) selectedAcctIdx = 0;
+
+      document.getElementById('acctList').innerHTML = list.map((acc, i) => {
+        const d = acc.details || {};
+        const gw = d.geminiWeekly?.pctNum ?? parseInt(d.geminiWeekly?.pct || '', 10);
+        const cw = d.claudeWeekly?.pctNum ?? parseInt(d.claudeWeekly?.pct || '', 10);
+        const gwTxt = Number.isFinite(gw) ? `G ${gw}%` : (acc.loading ? 'Sync…' : 'G --');
+        const cwTxt = Number.isFinite(cw) ? `C ${cw}%` : '';
+        const qCls = (gw === 0 || cw === 0) ? 'bad' : ((gw < 70 || cw < 60) ? 'amber' : 'ok');
+        const subInfo = d.claudeWeekly?.reset ? `Reset ${fmtResetCountdown(d.claudeWeekly.reset)}` : (d.gemini5h?.note || '');
+        return `
+          <button type="button" class="acct-row ${acc.isActive ? 'is-active' : ''} ${i === selectedAcctIdx ? 'selected' : ''}" onclick="selectAccount(${i})">
+            <div class="acct-left">
+              <div class="acct-marker" aria-hidden="true"></div>
+              <div style="min-width:0;">
+                <div class="acct-name">${esc(acc.alias || acc.name)}</div>
+                <div class="acct-meta">${esc(acc.email || '')}${subInfo ? ' · ' + esc(subInfo) : ''}</div>
+              </div>
+            </div>
+            <div class="acct-right">
+              ${acc.isActive ? '<span class="chip amber">Aktif</span>' : ''}
+              <span class="chip ${qCls}">${esc(gwTxt)}${cwTxt ? ' · ' + esc(cwTxt) : ''}</span>
+            </div>
+          </button>
+        `;
+      }).join('') || '<div style="padding:12px;color:var(--color-muted);font-size:13px;">Tidak ada akun cocok filter.</div>';
+
+      const sel = list[selectedAcctIdx];
+      const box = document.getElementById('acctDetailBox');
+      if (sel && sel.details && (sel.details.geminiWeekly || sel.details.claudeWeekly)) {
+        const d = sel.details;
+        box.innerHTML = [
+          renderQuotaTile('Gemini 5h', d.gemini5h),
+          renderQuotaTile('Gemini Wk', d.geminiWeekly),
+          renderQuotaTile('Claude 5h', d.claude5h),
+          renderQuotaTile('Claude Wk', d.claudeWeekly)
+        ].join('');
+      } else {
+        box.innerHTML = '<div style="grid-column:span 2;color:var(--color-muted);font-size:12px;">Menunggu hasil kuota real-time dari agy…</div>';
+      }
+    }
+
+    async function triggerQuotaRefresh() {
+      const btn = document.getElementById('syncQuotaBtn');
+      const note = document.getElementById('quotaAgeNote');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Syncing…';
+      }
+      if (note) note.textContent = 'Menyinkronkan kuota live via agy…';
+      try {
+        await fetch('/api/refresh-quotas', { method: 'POST' });
+        await fetchStatus();
+      } catch {} finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Sync Kuota';
+        }
+      }
+    }
+
+    function renderProcesses(data) {
+      const pm2 = data.pm2 || [];
+      const procs = data.processes || [];
+      let rows = [
+        ...pm2.map(p => ({ name: p.name, sub: `PM2 #${p.id} · rst ${p.restarts}`, status: String(p.status), cpu: Number(p.cpu) || 0, memVal: p.memMb, mem: `${p.memMb} MB`, info: fmtUptime(p.uptimeSec), isPm2: true })),
+        ...procs.map(p => ({ name: p.cmd, sub: `PID ${p.pid}`, status: 'Running', cpu: Number(p.cpu) || 0, memVal: Number(p.mem) || 0, mem: `${p.mem}% RAM`, info: `PID ${p.pid}`, isPm2: false }))
+      ].filter(r => !filterText || (r.name + ' ' + r.sub + ' ' + r.info).toLowerCase().includes(filterText));
+
+      rows.sort((a, b) => {
+        const mult = procSort.dir === 'asc' ? 1 : -1;
+        if (procSort.key === 'name') return a.name.localeCompare(b.name) * mult;
+        if (procSort.key === 'mem') return (a.memVal - b.memVal) * mult;
+        return (a.cpu - b.cpu) * mult;
+      });
+
+      document.getElementById('navProcs').textContent = procs.length;
+      document.getElementById('pm2StatusTag').textContent = `${pm2.length} PM2 online`;
+      document.getElementById('procTableBody').innerHTML = rows.slice(0, 8).map(r => `
+        <tr>
+          <td>
+            <div class="proc-name">${esc(r.name)}</div>
+            <div class="proc-sub">${esc(r.sub)}</div>
+          </td>
+          <td><span class="chip ${r.isPm2 ? 'ok' : 'cool'}">${esc(r.status)}</span></td>
+          <td class="num-col">
+            <div class="prog-inline">
+              <span>${r.cpu}%</span>
+              <div class="prog-track"><div class="prog-fill" style="width:${Math.min(100, Math.max(4, r.cpu))}%;"></div></div>
+            </div>
+          </td>
+          <td class="num-col">${esc(r.mem)}</td>
+          <td class="num-col col-pid" style="color:var(--color-muted);">${esc(r.info)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" style="color:var(--color-muted);">Tidak ada proses cocok filter.</td></tr>';
+    }
+
+    function renderCalendar(accounts) {
+      const now = new Date();
+      const y = now.getUTCFullYear();
+      const m = now.getUTCMonth();
+      const today = now.getUTCDate();
+      const monthName = now.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      if (rightTab === 'cal') document.getElementById('rightCardSub').textContent = monthName;
+
+      const resetDays = new Set();
+      const upcomingEvents = [];
+      (accounts || []).forEach(a => {
+        const bucketMap = [
+          ['geminiWeekly', 'Gem Wk'],
+          ['claudeWeekly', 'Claude Wk']
+        ];
+        bucketMap.forEach(([k, label]) => {
+          const b = a.details?.[k];
+          const rs = b?.resetIso || b?.reset;
+          if (!rs) return;
+          const d = new Date(rs.includes('T') ? rs : rs.replace(' ', 'T') + 'Z');
+          if (isNaN(d.getTime())) return;
+          if (d.getUTCMonth() === m && d.getUTCFullYear() === y) resetDays.add(d.getUTCDate());
+          if (b.pctNum !== 100 || b.disabled) {
+            upcomingEvents.push({ ts: d.getTime(), date: d, label: `${a.alias || a.name} (${label})`, pct: b.pct || '--' });
+          }
+        });
+      });
+
+      const firstDow = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;
+      const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      const dows = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+      let html = dows.map(d => `<div class="cal-dow">${d}</div>`).join('');
+      for (let i = 0; i < firstDow; i++) html += `<div class="cal-day muted"></div>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const cls = ['cal-day', d === today ? 'today' : '', resetDays.has(d) ? 'has-reset' : ''].filter(Boolean).join(' ');
+        html += `<div class="${cls}">${d}</div>`;
+      }
+      document.getElementById('calGrid').innerHTML = html;
+
+      upcomingEvents.sort((a, b) => a.ts - b.ts);
+      const upEl = document.getElementById('calUpcoming');
+      if (upEl) {
+        upEl.innerHTML = upcomingEvents.slice(0, 4).map(ev => {
+          const dayStr = ev.date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' });
+          return `<div class="cal-upcoming-row"><span>${esc(ev.label)} (${esc(ev.pct)})</span><span class="cal-upcoming-date">${esc(dayStr)}</span></div>`;
+        }).join('') || '<div class="cal-upcoming-row"><span>Semua kuota penuh (100%)</span></div>';
+      }
+    }
+
+    function renderLogs() {
+      const well = document.getElementById('logWell');
+      let lines = [
+        ...(latestLogs.out || []).filter(Boolean).map(l => ({ cls: 'out', text: '[OUT] ' + l })),
+        ...(latestLogs.err || []).filter(Boolean).map(l => ({ cls: 'err', text: '[ERR] ' + l }))
+      ];
+      if (filterText) lines = lines.filter(l => l.text.toLowerCase().includes(filterText));
+      well.innerHTML = lines.map(l => `<div class="log-line ${l.cls}">${esc(l.text)}</div>`).join('') || '<div style="color:var(--color-muted);">Belum ada log cocok filter.</div>';
+    }
+
+    async function fetchLogs() {
+      try {
+        const res = await fetch('/api/logs?type=all', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        latestLogs = { out: data.out || [], err: data.err || [] };
+        if (rightTab === 'logs') document.getElementById('rightCardSub').textContent = `PM2: ${data.process || 'rhmt-dashboard'}`;
+        renderLogs();
+      } catch {}
+    }
+
+    async function fetchStatus() {
+      try {
+        const t0 = performance.now();
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        const data = await res.json();
+        lastRttMs = Math.round(performance.now() - t0);
+        latestPayload = data;
+
+        const v2 = data.vps2 || {};
+        const v1 = data.vps1 || {};
+        const pts = data.telemetry || [];
+        latestTelemetry = pts;
+        const latest = pts[pts.length - 1] || {};
+
+        document.getElementById('heroStatusLine').textContent = `Telemetri real-time VPS-1 (${v1.hostname || 'rdev'}) & VPS-2 (${v2.ip || '--'})`;
+        document.getElementById('ledgerModel').textContent = data.activeModel || '--';
+        document.getElementById('ledgerPool').textContent = v1.reachable ? `${v1.cores || 2} vCPU · up ${fmtUptime(v1.uptime)}` : 'Offline / SSH Timeout';
+        document.getElementById('ledgerHost').textContent = `${v2.hostname || 'rhmtdev'} · ${data.activeAccount || 'akun'}`;
+        document.getElementById('ledgerUptime').textContent = `${fmtUptime(v2.uptime)} · ${lastRttMs}ms`;
+
+        document.getElementById('sideModelTitle').textContent = data.activeModel || 'Model aktif';
+        document.getElementById('sideModelDesc').textContent = `${(data.accounts || []).length} akun dalam pool rotasi`;
+        document.getElementById('navSamples').textContent = pts.length;
+
+        document.getElementById('kpiCpu').textContent = (latest.cpu ?? 0) + '%';
+        document.getElementById('kpiCpuSub').textContent = `Load ${(v2.loadavg && v2.loadavg[0] !== undefined) ? v2.loadavg[0] : '--'}, ${v2.cores || 4} vCPU`;
+        document.getElementById('kpiRam').textContent = ((v2.ram?.free || 0) / 1024).toFixed(1) + ' GB';
+        document.getElementById('kpiRamSub').textContent = `${v2.ram?.pct || 0}% dari ${((v2.ram?.total || 0) / 1024).toFixed(1)} GB`;
+        document.getElementById('kpiV1').textContent = v1.reachable ? ((v1.ram?.used || 0) + ' MB') : 'Offline';
+        document.getElementById('kpiV1Sub').textContent = v1.reachable ? `Load ${v1.loadavg?.[0] ?? '--'}, ${v1.ram?.pct || 0}% RAM` : 'Menunggu respons SSH vps1';
+        document.getElementById('kpiDisk').textContent = (v2.disk?.free || 0) + ' GB';
+        document.getElementById('kpiDiskSub').textContent = `${v2.disk?.pct || 0}% dari ${v2.disk?.total || 0} GB`;
+
+        drawSpark('sparkCpu', pts.slice(-16).map(p => Number(p.cpu || 0)), '--color-accent');
+        drawSpark('sparkRam', pts.slice(-16).map(p => Number(p.ram || 0)), '--color-cool');
+        drawSpark('sparkNet', pts.slice(-16).map(p => Number(p.netKb || 0)), '--color-cool');
+        drawSpark('sparkLoad', pts.slice(-16).map(p => Number(p.load || 0)), '--color-ok');
+
+        drawMainChart(pts);
+        renderAccounts(data);
+        renderProcesses(data);
+        renderCalendar(data.accounts || []);
+      } catch {}
+    }
+
+    function refreshAll() {
+      fetchStatus();
+      fetchLogs();
+    }
+
+    function exportSnapshot() {
+      if (!latestPayload) return;
+      const blob = new Blob([JSON.stringify(latestPayload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rhmt-cluster-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function restartTimer() {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => {
+        if (!paused) fetchStatus();
+        if (!paused && rightTab === 'logs') fetchLogs();
+      }, pollMs);
+    }
+
+    window.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('globalFilter').focus();
+      }
+    });
+
+    window.addEventListener('resize', () => drawMainChart(latestTelemetry));
+    bindChartPointer();
+    fetchStatus();
+    restartTimer();
+  </script>
+</body>
+</html>
