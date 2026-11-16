@@ -2,11 +2,25 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cut = (s, n) => { const t = String(s || '').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+  const WORLD_W = 1520;
+  const WORLD_H = 760;
+
+  const fmtElapsed = (iso, fallback) => {
+    if (!iso) return fallback || '0s';
+    const sec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+    if (!Number.isFinite(sec)) return fallback || '0s';
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    return m < 60 ? `${m}m ${sec % 60}s` : `${Math.floor(m / 60)}j ${m % 60}m`;
+  };
+
+  const urlTaskId = new URLSearchParams(location.search).get('task');
 
   const S = {
     data: null,
     tasks: [],
-    activeId: null,
+    activeId: urlTaskId || null,
+    follow: !urlTaskId,
     view: 'canvas',
     zoom: 1,
     panX: 0,
@@ -18,43 +32,77 @@
     es: null
   };
 
-  /* ---------- Spatial layout of n8n world (1280 x 530) ---------- */
+  /* ---------- Spatial layout of n8n world (1520 x 760) ---------- */
   const NODES = {
-    n_tg:     { x: 28,   y: 112, w: 136, h: 86,  kind: 'trigger', ico: 'i-tg',     img: './tg-official.svg',     title: 'Bot Telegram' },
-    n_wa:     { x: 28,   y: 268, w: 136, h: 86,  kind: 'trigger', ico: 'i-wa',     img: './wa-official.svg',     title: 'Bot WhatsApp' },
-    n_prompt: { x: 224,  y: 190, w: 136, h: 86,  kind: 'std',     ico: 'i-prompt', title: 'Prompt' },
-    n_term:   { x: 412,  y: 190, w: 136, h: 86,  kind: 'std',     ico: 'i-term',   img: './termux-official.svg', title: 'Terminal' },
-    n_vps1:   { x: 604,  y: 102, w: 138, h: 86,  kind: 'std',     ico: 'i-vps',    title: 'VPS-1 · rdev' },
-    n_vps2:   { x: 604,  y: 278, w: 138, h: 86,  kind: 'std',     ico: 'i-vps',    title: 'VPS-2 · worker' },
-    n_agy:    { x: 800,  y: 184, w: 236, h: 102, kind: 'wide',    ico: 'i-agy',    img: './agy-official.png', title: 'AGY Agent' },
-    n_model:  { x: 774,  y: 382, w: 74,  h: 74,  kind: 'circle',  ico: 'i-model',  title: 'Model' },
-    n_acct:   { x: 881,  y: 382, w: 74,  h: 74,  kind: 'circle',  ico: 'i-acct',   title: 'Akun' },
-    n_ctx:    { x: 988,  y: 382, w: 74,  h: 74,  kind: 'circle',  ico: 'i-ctx',    title: 'Konteks' },
-    n_code:   { x: 1110, y: 34,  w: 144, h: 76,  kind: 'std',     ico: 'i-code',   title: 'Code / Files' },
-    n_search: { x: 1110, y: 126, w: 144, h: 76,  kind: 'std',     ico: 'i-search', title: 'Search Web' },
-    n_bash:   { x: 1110, y: 218, w: 144, h: 76,  kind: 'std',     ico: 'i-bash',   title: 'Bash / VPS-2' },
-    n_sub:    { x: 1110, y: 310, w: 144, h: 76,  kind: 'std',     ico: 'i-sub',    title: 'Subagen' },
-    n_out:    { x: 1110, y: 418, w: 144, h: 82,  kind: 'std',     ico: 'i-out',    title: 'Output' }
+    // Triggers (left column)
+    n_tg:      { x: 24,   y: 44,  w: 162, h: 72,  kind: 'trigger', ico: 'i-tg',      img: './tg-official.svg',     title: 'Bot Telegram' },
+    n_wa:      { x: 24,   y: 158, w: 162, h: 72,  kind: 'trigger', ico: 'i-wa',      img: './wa-official.svg',     title: 'Bot WhatsApp' },
+    n_cli:     { x: 24,   y: 272, w: 162, h: 72,  kind: 'trigger', ico: 'i-cli',     title: 'CLI / Ops Deck' },
+    n_cron:    { x: 24,   y: 446, w: 162, h: 72,  kind: 'trigger', ico: 'i-cron',    title: 'Hermes Cron' },
+
+    // Ingress & cluster transport
+    n_prompt:  { x: 218,  y: 206, w: 148, h: 78,  kind: 'std',     ico: 'i-prompt',  title: 'Prompt / Job' },
+    n_term:    { x: 396,  y: 206, w: 144, h: 78,  kind: 'std',     ico: 'i-term',    img: './termux-official.svg', title: 'Terminal & Bus' },
+    n_vps1:    { x: 572,  y: 46,  w: 162, h: 78,  kind: 'std',     ico: 'i-vps',     title: 'VPS-1 · rdev' },
+    n_vps2:    { x: 572,  y: 204, w: 162, h: 82,  kind: 'std',     ico: 'i-vps',     title: 'VPS-2 · worker' },
+
+    // Engines + AGY sub-nodes
+    n_agy:     { x: 816,  y: 76,  w: 268, h: 118, kind: 'wide',    ico: 'i-agy',     img: './agy-official.png',    title: 'AGY Agent' },
+    n_model:   { x: 812,  y: 256, w: 48,  h: 48,  kind: 'circle',  ico: 'i-model',   title: 'Model' },
+    n_acct:    { x: 888,  y: 256, w: 48,  h: 48,  kind: 'circle',  ico: 'i-acct',    title: 'Akun' },
+    n_ctx:     { x: 964,  y: 256, w: 48,  h: 48,  kind: 'circle',  ico: 'i-ctx',     title: 'Konteks' },
+    n_mem:     { x: 1040, y: 256, w: 48,  h: 48,  kind: 'circle',  ico: 'i-mem',     title: 'Skill / Mem' },
+    n_hermes:  { x: 816,  y: 444, w: 268, h: 102, kind: 'wide',    ico: 'i-hermes',  title: 'Hermes Worker' },
+
+    // 9 specialized execution branches
+    n_code:    { x: 1172, y: 24,  w: 180, h: 62,  kind: 'branch',  ico: 'i-code',    title: 'Code & Files' },
+    n_search:  { x: 1172, y: 104, w: 180, h: 62,  kind: 'branch',  ico: 'i-search',  title: 'Web & Riset' },
+    n_browser: { x: 1172, y: 184, w: 180, h: 62,  kind: 'branch',  ico: 'i-browser', title: 'Browser & UI' },
+    n_git:     { x: 1172, y: 264, w: 180, h: 62,  kind: 'branch',  ico: 'i-git',     title: 'Git & Deploy' },
+    n_svc:     { x: 1172, y: 344, w: 180, h: 62,  kind: 'branch',  ico: 'i-svc',     title: 'PM2 & Infra' },
+    n_sched:   { x: 1172, y: 424, w: 180, h: 62,  kind: 'branch',  ico: 'i-cron',    title: 'Cron & Timer' },
+    n_media:   { x: 1172, y: 504, w: 180, h: 62,  kind: 'branch',  ico: 'i-media',   title: 'Media & PDF' },
+    n_sub:     { x: 1172, y: 584, w: 180, h: 62,  kind: 'branch',  ico: 'i-sub',     title: 'Subagen & Swarm' },
+    n_bash:    { x: 1172, y: 664, w: 180, h: 62,  kind: 'branch',  ico: 'i-bash',    title: 'Shell & VPS-2' },
+
+    // Output sink
+    n_out:     { x: 1372, y: 334, w: 130, h: 92,  kind: 'std',     ico: 'i-out',     title: 'Output & Kirim' }
   };
+
+  const BRANCH_DEFS = [
+    ['n_code',    'code',     'baca / tulis / edit'],
+    ['n_search',  'search',   'riset web / API'],
+    ['n_browser', 'browser',  'chromium / UI audit'],
+    ['n_git',     'git',      'git / gh / build'],
+    ['n_svc',     'infra',    'pm2 / systemd / nginx'],
+    ['n_sched',   'cron',     'timer / schedule'],
+    ['n_media',   'media',    'remotion / tts / pdf'],
+    ['n_sub',     'subagent', 'subagen / swarm'],
+    ['n_bash',    'terminal', 'shell / python']
+  ];
 
   function rightPort(n) { return [n.x + n.w, n.y + n.h / 2]; }
   function leftPort(n)  { return [n.x, n.y + n.h / 2]; }
   function bezierH(a, b) {
-    const dx = Math.max(36, Math.abs(b[0] - a[0]) * 0.5);
+    const dx = Math.max(28, Math.abs(b[0] - a[0]) * 0.48);
     return `M ${a[0]} ${a[1]} C ${a[0] + dx} ${a[1]}, ${b[0] - dx} ${b[1]}, ${b[0]} ${b[1]}`;
   }
   function bezierV(a, b) {
-    const dy = Math.max(24, Math.abs(b[1] - a[1]) * 0.5);
+    const dy = Math.max(20, Math.abs(b[1] - a[1]) * 0.5);
     return `M ${a[0]} ${a[1]} C ${a[0]} ${a[1] + dy}, ${b[0]} ${b[1] - dy}, ${b[0]} ${b[1]}`;
   }
 
   function computeNodeStates(t, cluster) {
     const v1 = cluster?.vps1 || {};
     const v2 = cluster?.vps2 || {};
+    const hw = cluster?.hermes || {};
     const run = t.status === 'running';
     const err = t.status === 'error';
     const isWa = t.channel === 'whatsapp';
-    const isTg = !isWa;
+    const isCron = t.channel === 'cron';
+    const isCli = t.channel === 'cli';
+    const isTg = !isWa && !isCron && !isCli;
+    const isHermes = t.engine === 'hermes' || isCron;
     const c = t.counts || {};
     const act = new Set(t.activeTools || []);
     const errs = new Set(t.errorTools || []);
@@ -72,6 +120,8 @@
 
     const tgOnline = v1.tgBot === 'online' || v1.reachable;
     const waOnline = v1.waBot === 'online';
+    const gwActive = Boolean(hw.active);
+
     const tgState = isTg
       ? (run && t.phase === 'ingress' ? { cls: 'st-running', badge: ['run', 'INPUT'] } : { cls: 'st-done', badge: ['ok', tgOnline ? 'ONLINE' : 'TG'] })
       : { cls: tgOnline ? 'st-cool' : 'st-off', badge: [tgOnline ? 'cool' : 'off', tgOnline ? 'ONLINE' : 'OFF'] };
@@ -80,59 +130,128 @@
       ? (run && t.phase === 'ingress' ? { cls: 'st-running', badge: ['run', 'INPUT'] } : { cls: 'st-done', badge: ['ok', 'WA'] })
       : { cls: waOnline ? 'st-cool' : 'st-off', badge: [waOnline ? 'cool' : 'off', waOnline ? 'ONLINE' : 'MATI'] };
 
+    const cliState = isCli
+      ? (run && t.phase === 'ingress' ? { cls: 'st-running', badge: ['run', 'INPUT'] } : { cls: 'st-done', badge: ['ok', 'CLI'] })
+      : { cls: 'st-cool', badge: ['cool', `${(v2.terminals || 0)} tty`] };
+
+    const cronState = isCron
+      ? (run ? { cls: 'st-running', badge: ['run', 'CRON RUN'] } : (err ? { cls: 'st-err', badge: ['err', 'GAGAL'] } : { cls: 'st-done', badge: ['ok', 'CRON OK'] }))
+      : { cls: gwActive ? 'st-cool' : 'st-off', badge: [gwActive ? 'cool' : 'off', gwActive ? `${hw.activeJobs || 0} JOB` : 'OFF'] };
+
+    const chBadge = isWa ? 'via WA' : (isCron ? 'via Cron' : (isCli ? 'via CLI' : 'via TG'));
     const termLive = run && (act.has('terminal') || t.phase === 'ingress');
-    const v1Bridge = Boolean(t.vps1BridgeActive || (run && t.phase === 'ingress'));
-    const codeSt = toolState('code', c.code || 0);
-    const searchSt = toolState('search', c.search || 0);
-    const bashSt = toolState('terminal', c.terminal || 0);
-    const subSt = toolState('subagent', c.subagent || 0);
+    const v1Bridge = Boolean(t.vps1BridgeActive || (!isCron && !isCli && run && t.phase === 'ingress'));
+
+    const branchStates = {};
+    const activeBranches = [];
+    for (const [nodeId, cat, idleSub] of BRANCH_DEFS) {
+      const st = toolState(cat, c[cat] || 0);
+      const last = lastStepOf(cat);
+      branchStates[nodeId] = {
+        ...st,
+        cat,
+        sub: last ? cut(last.summary, 20) : idleSub
+      };
+      if (act.has(cat) || errs.has(cat) || (c[cat] || 0) > 0) {
+        activeBranches.push([nodeId, st]);
+      }
+    }
+
+    const agyState = !isHermes
+      ? {
+          cls: run ? 'st-running' : (err ? 'st-err' : 'st-done'),
+          badge: [run ? 'run' : (err ? 'err' : 'ok'), run ? (t.phase === 'thinking' ? 'THINKING' : 'WORKING') : (err ? 'ERROR' : 'DONE')],
+          sub: run ? (act.size ? `tool: ${[...act].join(', ')}` : 'menyusun langkah…') : `${t.stepCount} langkah · ${t.duration}`
+        }
+      : {
+          cls: (v2.agyProcs > 0) ? 'st-cool' : 'st-off',
+          badge: [v2.agyProcs > 0 ? 'cool' : 'off', v2.agyProcs > 0 ? `${v2.agyProcs} AKTIF` : 'STANDBY'],
+          sub: `${t.account?.alias || '--'} · agy cli`
+        };
+
+    const hermesState = isHermes
+      ? {
+          cls: run ? 'st-running' : (err ? 'st-err' : 'st-done'),
+          badge: [run ? 'run' : (err ? 'err' : 'ok'), run ? 'EXECUTING' : (err ? 'ERROR' : 'DONE')],
+          sub: `${cut(t.model, 22)}`
+        }
+      : {
+          cls: gwActive ? 'st-cool' : 'st-off',
+          badge: [gwActive ? 'cool' : 'off', gwActive ? 'DAEMON OK' : (hw.state || 'OFF')],
+          sub: gwActive ? `${hw.memMb || 0} MB · ${hw.activeJobs || 0} job` : 'systemd nonaktif'
+        };
 
     const outState = run
       ? { cls: 'st-off', badge: ['off', 'menunggu'], edge: 'off' }
       : (err ? { cls: 'st-err', badge: ['err', 'GAGAL'], edge: 'err' } : { cls: 'st-done', badge: ['ok', 'SENT'], edge: 'done' });
 
+    const outDest = isWa ? '-> Bot WhatsApp' : (isCron ? '-> Cron Output Log' : (isCli ? '-> Terminal / Chat' : '-> Bot Telegram'));
+    const engineNode = isHermes ? NODES.n_hermes : NODES.n_agy;
+
+    const edges = [
+      { id: 'e_tg_p',   d: bezierH(rightPort(NODES.n_tg),   leftPort(NODES.n_prompt)), st: isTg ? (run ? 'active' : 'done') : 'off' },
+      { id: 'e_wa_p',   d: bezierH(rightPort(NODES.n_wa),   leftPort(NODES.n_prompt)), st: isWa ? (run ? 'active' : 'done') : 'off' },
+      { id: 'e_cli_p',  d: bezierH(rightPort(NODES.n_cli),  leftPort(NODES.n_prompt)), st: isCli ? (run ? 'active' : 'done') : 'off' },
+      { id: 'e_cron_p', d: bezierH(rightPort(NODES.n_cron), leftPort(NODES.n_prompt)), st: isCron ? (run ? 'active' : 'done') : 'off' },
+      { id: 'e_p_t',    d: bezierH(rightPort(NODES.n_prompt), leftPort(NODES.n_term)), st: run ? 'active' : 'done' },
+      { id: 'e_t_v1',   d: bezierH(rightPort(NODES.n_term), leftPort(NODES.n_vps1)),   st: v1Bridge ? 'active' : ((isTg || isWa) && v1.reachable ? 'done' : 'off') },
+      { id: 'e_t_v2',   d: bezierH(rightPort(NODES.n_term), leftPort(NODES.n_vps2)),   st: run ? 'active' : 'done' },
+      { id: 'e_v1_v2',  d: bezierV([NODES.n_vps1.x + NODES.n_vps1.w / 2, NODES.n_vps1.y + NODES.n_vps1.h], [NODES.n_vps2.x + NODES.n_vps2.w / 2, NODES.n_vps2.y]), st: v1Bridge ? 'active-cool' : (v1.reachable ? 'done' : 'off'), bidi: true, label: 'SSH ↔' },
+      { id: 'e_v2_agy', d: bezierH(rightPort(NODES.n_vps2), leftPort(NODES.n_agy)),    st: !isHermes ? (run ? 'active' : 'done') : 'off' },
+      { id: 'e_v2_her', d: bezierH(rightPort(NODES.n_vps2), leftPort(NODES.n_hermes)), st: isHermes ? (run ? 'active' : 'done') : (gwActive ? 'done' : 'off') },
+
+      // Sub-ports under AGY Agent
+      { id: 'e_m',   d: bezierV([NODES.n_agy.x + 20,  NODES.n_agy.y + NODES.n_agy.h], [NODES.n_model.x + 24, NODES.n_model.y]), st: !isHermes && run ? 'active-cool' : 'done', dash: true },
+      { id: 'e_a',   d: bezierV([NODES.n_agy.x + 96,  NODES.n_agy.y + NODES.n_agy.h], [NODES.n_acct.x + 24,  NODES.n_acct.y]),  st: !isHermes ? 'done' : 'off', dash: true },
+      { id: 'e_c',   d: bezierV([NODES.n_agy.x + 172, NODES.n_agy.y + NODES.n_agy.h], [NODES.n_ctx.x + 24,   NODES.n_ctx.y]),   st: !isHermes && run ? 'active' : 'done', dash: true },
+      { id: 'e_mem', d: bezierV([NODES.n_agy.x + 248, NODES.n_agy.y + NODES.n_agy.h], [NODES.n_mem.x + 24,   NODES.n_mem.y]),   st: t.memSkillActive ? 'active-cool' : 'done', dash: true },
+
+      // Engine -> 9 execution branches
+      ...BRANCH_DEFS.map(([nodeId]) => ({
+        id: `e_${nodeId}`,
+        d: bezierH(rightPort(engineNode), leftPort(NODES[nodeId])),
+        st: branchStates[nodeId].edge
+      }))
+    ];
+
+    // Connect active branches -> Output sink (or engine -> Output when no tool branch ran)
+    if (activeBranches.length > 0) {
+      for (const [nodeId, st] of activeBranches) {
+        edges.push({
+          id: `e_out_${nodeId}`,
+          d: bezierH(rightPort(NODES[nodeId]), leftPort(NODES.n_out)),
+          st: run ? (st.edge === 'active' ? 'active' : 'off') : (st.edge === 'err' ? 'err' : outState.edge)
+        });
+      }
+    } else {
+      edges.push({
+        id: 'e_out_direct',
+        d: bezierH(rightPort(engineNode), leftPort(NODES.n_out)),
+        st: outState.edge
+      });
+    }
+
     return {
-      isTg, isWa, run, err, tgOnline, waOnline, v1Bridge,
+      isTg, isWa, isCron, isCli, isHermes, run, err, tgOnline, waOnline, gwActive, v1Bridge,
       nodes: {
         n_tg:     { ...tgState, sub: tgOnline ? 'tg-bot · rdev' : 'gateway tg', hit: isTg },
         n_wa:     { ...waState, sub: waOnline ? 'wa-bot · aktif' : 'wa-bot · mati', hit: isWa },
-        n_prompt: { cls: run && t.phase === 'ingress' ? 'st-running' : 'st-done', badge: [run && t.phase === 'ingress' ? 'run' : 'ok', isWa ? 'via WA' : 'via TG'], sub: cut(t.prompt, 18) },
-        n_term:   { cls: termLive ? 'st-running' : 'st-done', badge: [termLive ? 'run' : 'ok', `${(v1.terminals || 0) + (v2.terminals || 0)} tty`], sub: termLive ? 'ssh / shell aktif' : 'Termux · SSH' },
+        n_cli:    { ...cliState, sub: isCli ? 'sesi lokal cli' : 'antigravity cli', hit: isCli },
+        n_cron:   { ...cronState, sub: hw.lastRunAt ? `cek ${new Date(hw.lastRunAt).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' })}` : 'worker terjadwal', hit: isCron },
+        n_prompt: { cls: run && t.phase === 'ingress' ? 'st-running' : 'st-done', badge: [run && t.phase === 'ingress' ? 'run' : 'ok', chBadge], sub: cut(t.prompt, 19) },
+        n_term:   { cls: termLive ? 'st-running' : 'st-done', badge: [termLive ? 'run' : 'ok', `${(v1.terminals || 0) + (v2.terminals || 0)} tty`], sub: termLive ? 'shell / exec aktif' : 'Termux · systemd' },
         n_vps1:   { cls: v1Bridge ? 'st-running' : (v1.reachable ? 'st-cool' : 'st-off'), badge: [v1Bridge ? 'run' : (v1.reachable ? 'cool' : 'err'), v1.reachable ? 'SSH OK' : 'OFF'], sub: v1.reachable ? `tg:${v1.tgBot} wa:${v1.waBot}` : 'rdev unreachable' },
-        n_vps2:   { cls: run ? 'st-running' : 'st-done', badge: [run ? 'run' : 'ok', `${v2.agyProcs || (run ? 1 : 0)} agy`], sub: '168.144.101.145' },
-        n_agy:    {
-          cls: run ? 'st-running' : (err ? 'st-err' : 'st-done'),
-          badge: [run ? 'run' : (err ? 'err' : 'ok'), run ? (t.phase === 'thinking' ? 'THINKING' : 'WORKING') : (err ? 'ERROR' : 'DONE')],
-          sub: run ? (act.size ? `tool: ${[...act].join(', ')}` : 'menyusun langkah…') : `${t.stepCount} langkah · ${t.duration}`
-        },
-        n_model:  { cls: run ? 'st-cool' : 'st-done', sub: cut(t.model, 17) },
-        n_acct:   { cls: 'st-cool', sub: t.account?.alias || '--' },
-        n_ctx:    { cls: run ? 'st-running' : 'st-done', sub: `${t.stepCount} step · ${t.tokenStr}` },
-        n_code:   { ...codeSt, sub: lastStepOf('code') ? cut(lastStepOf('code').summary, 18) : 'baca / tulis / edit' },
-        n_search: { ...searchSt, sub: lastStepOf('search') ? cut(lastStepOf('search').summary, 18) : 'riset web' },
-        n_bash:   { ...bashSt, sub: lastStepOf('terminal') ? cut(lastStepOf('terminal').summary, 18) : 'bash · pm2 · test' },
-        n_sub:    { ...subSt, sub: lastStepOf('subagent') ? cut(lastStepOf('subagent').summary, 18) : 'delegasi subagen' },
-        n_out:    { ...outState, sub: isWa ? '-> Bot WhatsApp' : '-> Bot Telegram' }
+        n_vps2:   { cls: run ? 'st-running' : 'st-done', badge: [run ? 'run' : 'ok', `${v2.agyProcs || 0} agy · ${v2.browserProcs || 0} brw`], sub: '168.144.101.145' },
+        n_agy:    agyState,
+        n_hermes: hermesState,
+        n_model:  { cls: !isHermes && run ? 'st-cool' : 'st-done', sub: cut(t.model, 11) },
+        n_acct:   { cls: 'st-cool', sub: cut(t.account?.alias || '--', 11) },
+        n_ctx:    { cls: !isHermes && run ? 'st-running' : 'st-done', sub: `${t.stepCount}s · ${t.tokenStr}` },
+        n_mem:    { cls: t.memSkillActive ? 'st-cool' : 'st-done', sub: t.memSkillActive ? 'skill aktif' : 'rules + md' },
+        ...branchStates,
+        n_out:    { ...outState, sub: outDest }
       },
-      edges: [
-        { id: 'e_tg_p',   d: bezierH(rightPort(NODES.n_tg), leftPort(NODES.n_prompt)), st: isTg ? (run ? 'active' : 'done') : 'off' },
-        { id: 'e_wa_p',   d: bezierH(rightPort(NODES.n_wa), leftPort(NODES.n_prompt)), st: isWa ? (run ? 'active' : 'done') : 'off' },
-        { id: 'e_p_t',    d: bezierH(rightPort(NODES.n_prompt), leftPort(NODES.n_term)), st: run ? 'active' : 'done' },
-        { id: 'e_t_v1',   d: bezierH(rightPort(NODES.n_term), leftPort(NODES.n_vps1)), st: v1Bridge ? 'active' : (v1.reachable ? 'done' : 'off') },
-        { id: 'e_t_v2',   d: bezierH(rightPort(NODES.n_term), leftPort(NODES.n_vps2)), st: run ? 'active' : 'done' },
-        { id: 'e_v1_v2',  d: bezierV([NODES.n_vps1.x + NODES.n_vps1.w / 2, NODES.n_vps1.y + NODES.n_vps1.h], [NODES.n_vps2.x + NODES.n_vps2.w / 2, NODES.n_vps2.y]), st: v1Bridge ? 'active-cool' : (v1.reachable ? 'done' : 'off'), bidi: true, label: 'SSH ↔' },
-        { id: 'e_v2_agy', d: bezierH(rightPort(NODES.n_vps2), leftPort(NODES.n_agy)), st: run ? 'active' : 'done' },
-        // Bottom dashed sub-ports from AGY Agent
-        { id: 'e_m',      d: bezierV([NODES.n_agy.x + 38,  NODES.n_agy.y + NODES.n_agy.h], [NODES.n_model.x + 37, NODES.n_model.y]), st: run ? 'active-cool' : 'done', dash: true },
-        { id: 'e_a',      d: bezierV([NODES.n_agy.x + 118, NODES.n_agy.y + NODES.n_agy.h], [NODES.n_acct.x + 37,  NODES.n_acct.y]),  st: 'done', dash: true },
-        { id: 'e_c',      d: bezierV([NODES.n_agy.x + 198, NODES.n_agy.y + NODES.n_agy.h], [NODES.n_ctx.x + 37,   NODES.n_ctx.y]),   st: run ? 'active' : 'done', dash: true },
-        // Branches to tools + output
-        { id: 'e_code',   d: bezierH(rightPort(NODES.n_agy), leftPort(NODES.n_code)),   st: codeSt.edge },
-        { id: 'e_search', d: bezierH(rightPort(NODES.n_agy), leftPort(NODES.n_search)), st: searchSt.edge },
-        { id: 'e_bash',   d: bezierH(rightPort(NODES.n_agy), leftPort(NODES.n_bash)),   st: bashSt.edge },
-        { id: 'e_sub',    d: bezierH(rightPort(NODES.n_agy), leftPort(NODES.n_sub)),    st: subSt.edge },
-        { id: 'e_out',    d: bezierH(rightPort(NODES.n_agy), leftPort(NODES.n_out)),    st: outState.edge }
-      ]
+      edges
     };
   }
 
@@ -145,7 +264,7 @@
       let extra = '';
       if (e.label) {
         const active = e.st.startsWith('active');
-        extra = `<rect class="edge-tag-bg ${active ? 'active' : ''}" x="641" y="230" width="64" height="20" rx="6"></rect><text class="edge-tag ${active ? 'active' : ''}" x="673" y="244">${esc(e.label)}</text>`;
+        extra = `<rect class="edge-tag-bg ${active ? 'active' : ''}" x="621" y="154" width="64" height="20" rx="6"></rect><text class="edge-tag ${active ? 'active' : ''}" x="653" y="168">${esc(e.label)}</text>`;
       }
       return `<path class="${cls}" d="${e.d}" ${mStart} ${mEnd}></path>${extra}`;
     }).join('');
@@ -162,12 +281,15 @@
       }
       const badge = info.badge ? `<span class="node-badge ${info.badge[0]}">${esc(info.badge[1])}</span>` : '';
       const bolt = cfg.kind === 'trigger' ? `<span class="trig-bolt ${info.hit ? 'hit' : ''}"><svg class="i" style="width:12px;height:12px"><use href="#i-bolt"/></svg></span>` : '';
-      const ports = cfg.kind === 'wide' ? `<div class="agy-ports"><span>Model</span><span>Akun</span><span>Konteks</span></div>` : '';
+      let ports = '';
+      if (id === 'n_agy') ports = `<div class="agy-ports"><span>Model</span><span>Akun</span><span>Konteks</span><span>Skill</span></div>`;
+      if (id === 'n_hermes') ports = `<div class="agy-ports"><span>systemd</span><span>cron.db</span><span>openrouter</span></div>`;
       const icoHtml = cfg.img
         ? `<img src="${cfg.img}" alt="" width="22" height="22" class="node-logo" decoding="async" />`
         : `<svg class="i"><use href="#${cfg.ico}"/></svg>`;
+      const kindCls = cfg.kind === 'trigger' ? 'node--trigger' : (cfg.kind === 'wide' ? 'node--wide' : (cfg.kind === 'branch' ? 'node--branch' : ''));
       return `
-        <button type="button" class="node ${cfg.kind === 'trigger' ? 'node--trigger' : ''} ${cfg.kind === 'wide' ? 'node--wide' : ''} ${stCls}" data-node="${id}" style="left:${cfg.x}px;top:${cfg.y}px;width:${cfg.w}px;height:${cfg.h}px">
+        <button type="button" class="node ${kindCls} ${stCls}" data-node="${id}" style="left:${cfg.x}px;top:${cfg.y}px;width:${cfg.w}px;height:${cfg.h}px">
           ${bolt}${badge}
           <div class="node-top">
             <span class="node-ico">${icoHtml}</span>
@@ -189,7 +311,22 @@
   }
 
   function renderFlowList(t, st) {
-    const order = ['n_tg', 'n_wa', 'n_prompt', 'n_term', 'n_vps1', 'n_vps2', 'n_agy', 'n_model', 'n_acct', 'n_code', 'n_search', 'n_bash', 'n_sub', 'n_out'];
+    const rank = id => {
+      const cls = st.nodes[id]?.cls || 'st-off';
+      if (cls === 'st-running') return 0;
+      if (cls === 'st-err') return 1;
+      if (cls === 'st-done') return 2;
+      if (cls === 'st-cool') return 3;
+      return 4;
+    };
+    const branchIds = BRANCH_DEFS.map(([id]) => id).sort((a, b) => rank(a) - rank(b));
+    const order = [
+      'n_tg', 'n_wa', 'n_cli', 'n_cron',
+      'n_prompt', 'n_term', 'n_vps1', 'n_vps2',
+      'n_agy', 'n_hermes', 'n_model', 'n_acct', 'n_ctx', 'n_mem',
+      ...branchIds,
+      'n_out'
+    ];
     $('flowList').innerHTML = order.map(id => {
       const cfg = NODES[id], info = st.nodes[id] || {};
       const badge = info.badge ? `<span class="tag ${info.badge[0] === 'run' ? 'warn' : info.badge[0] === 'err' ? 'bad' : info.badge[0] === 'ok' ? 'ok' : info.badge[0] === 'cool' ? 'cool' : ''}">${esc(info.badge[1])}</span>` : '';
@@ -212,7 +349,7 @@
     if (!S.tasks.length) return;
     const t = S.tasks.find(x => x.id === S.activeId) || S.tasks[0];
     S.activeId = t.id;
-    $('sessionMeta').textContent = `sesi: ${t.shortId} · ${t.channel.toUpperCase()}`;
+    $('sessionMeta').textContent = `sesi: ${t.shortId} · ${t.channel.toUpperCase()} · ${t.engine === 'hermes' ? 'HERMES' : 'AGY'}`;
 
     $('taskRail').innerHTML = S.tasks.map(x => `
       <button type="button" class="tm-tab ${x.id === t.id ? 'on' : ''}" data-tid="${esc(x.id)}">
@@ -220,14 +357,18 @@
       </button>
     `).join('');
     $('taskRail').querySelectorAll('[data-tid]').forEach(b => b.addEventListener('click', () => {
-      S.activeId = b.dataset.tid; render();
+      S.activeId = b.dataset.tid;
+      const picked = S.tasks.find(x => x.id === S.activeId);
+      S.follow = Boolean(picked && picked.status === 'running');
+      $('followBtn')?.setAttribute('aria-pressed', String(S.follow));
+      render();
     }));
 
     $('mPrompt').textContent = t.prompt;
     $('mStatus').textContent = t.statusLabel;
     $('mStatus').className = `tm-v ${t.status}`;
     $('mSteps').textContent = t.stepCount;
-    $('mDuration').textContent = t.duration;
+    $('mDuration').textContent = t.status === 'running' ? fmtElapsed(t.startTimeIso, t.duration) : t.duration;
     $('mToken').textContent = t.tokenStr;
 
     const st = computeNodeStates(t, S.data?.cluster);
@@ -239,7 +380,7 @@
   function openInspector(nodeId) {
     const t = S.tasks.find(x => x.id === S.activeId);
     const cl = S.data?.cluster || {};
-    const v1 = cl.vps1 || {}, v2 = cl.vps2 || {};
+    const v1 = cl.vps1 || {}, v2 = cl.vps2 || {}, hw = cl.hermes || {};
     if (!t) return;
     const cfg = NODES[nodeId];
     $('inspTitle').textContent = cfg ? cfg.title : 'Detail Node';
@@ -247,31 +388,52 @@
     let kv = [], items = [];
     const filterSteps = cat => (t.steps || []).filter(s => s.category === cat).slice().reverse();
 
-    if (nodeId === 'n_tg' || nodeId === 'n_wa') {
+    if (nodeId === 'n_tg' || nodeId === 'n_wa' || nodeId === 'n_cli' || nodeId === 'n_cron') {
+      const chMap = { n_tg: 'telegram', n_wa: 'whatsapp', n_cli: 'cli', n_cron: 'cron' };
+      const lblMap = {
+        n_tg: 'Telegram (tg-bot VPS-1)',
+        n_wa: 'WhatsApp (wa-bot VPS-1)',
+        n_cli: 'CLI / Antigravity Direct (VPS-2)',
+        n_cron: 'Hermes Cron Scheduler (VPS-2)'
+      };
       kv = [
-        ['Channel', nodeId === 'n_tg' ? 'Telegram (tg-bot)' : 'WhatsApp (wa-bot)'],
-        ['Status PM2 VPS-1', nodeId === 'n_tg' ? (v1.tgBot || '--') : (v1.waBot || '--')],
-        ['Host', 'rdev (43.133.155.156)'],
-        ['Aktif di sesi ini', (nodeId === 'n_tg' && t.channel === 'telegram') || (nodeId === 'n_wa' && t.channel === 'whatsapp') ? 'Ya (Trigger utama)' : 'Standby']
+        ['Channel', lblMap[nodeId]],
+        ['Status layanan', nodeId === 'n_tg' ? (v1.tgBot || '--') : nodeId === 'n_wa' ? (v1.waBot || '--') : nodeId === 'n_cron' ? (hw.active ? 'gateway active' : (hw.state || 'inactive')) : 'ready'],
+        ['Aktif di sesi ini', t.channel === chMap[nodeId] ? 'Ya (Trigger utama)' : 'Standby']
       ];
+      if (nodeId === 'n_cron') {
+        kv.push(['Job terjadwal', `${hw.activeJobs || 0} aktif / ${hw.totalJobs || 0} total`], ['Sedang jalan', String(hw.runningJobs || 0)]);
+      }
     } else if (nodeId === 'n_prompt') {
-      kv = [['Sumber', t.channel], ['Sesi', t.id], ['Status', t.statusLabel]];
-      items = [{ title: 'Instruksi Tuan Rahmat', text: t.prompt }];
+      kv = [['Sumber', t.channel], ['Engine', t.engine === 'hermes' ? 'Hermes Worker' : 'AGY Agent'], ['Sesi', t.id], ['Status', t.statusLabel]];
+      items = [{ title: 'Instruksi / Job Prompt', text: t.prompt }];
     } else if (nodeId === 'n_term' || nodeId === 'n_vps1' || nodeId === 'n_vps2') {
       kv = [
         ['VPS-1 (rdev)', v1.reachable ? `SSH OK · tg:${v1.tgBot} · wa:${v1.waBot}` : 'Offline'],
         ['Terminal VPS-1 / VPS-2', `${v1.terminals || 0} / ${v2.terminals || 0} sesi`],
-        ['Proses AGY aktif (VPS-2)', `${v2.agyProcs || 0} berjalan`],
+        ['AGY / Hermes / Browser (VPS-2)', `${v2.agyProcs || 0} / ${v2.hermesWorkers || 0} / ${v2.browserProcs || 0}`],
         ['Bridge SSH lintas node', t.vps1BridgeActive ? 'Sedang aktif' : 'Standby']
       ];
       items = (v2.activeCmds || []).map(c => ({ title: 'Proses aktif VPS-2', text: c }));
-    } else if (nodeId === 'n_agy' || nodeId === 'n_model' || nodeId === 'n_acct' || nodeId === 'n_ctx') {
+    } else if (nodeId === 'n_hermes') {
+      kv = [
+        ['Service', hw.active ? 'hermes-gateway active' : `inactive (${hw.state || '--'})`],
+        ['PID / RAM', `${hw.pid || '--'} / ${hw.memMb || 0} MB`],
+        ['Model Default', hw.model || '--'],
+        ['Provider', hw.provider || '--'],
+        ['Cron Jobs', `${hw.activeJobs || 0} aktif · ${hw.runningJobs || 0} jalan`]
+      ];
+      items = t.engine === 'hermes'
+        ? (t.steps || []).slice(-6).reverse().map(s => ({ title: `${s.summary} [${s.status}]`, text: s.error || s.detail, err: s.status === 'error' }))
+        : [{ title: 'Worker Background Ready', text: 'Menunggu jadwal cron atau trigger Hermes Agent di VPS-2.' }];
+    } else if (nodeId === 'n_agy' || nodeId === 'n_model' || nodeId === 'n_acct' || nodeId === 'n_ctx' || nodeId === 'n_mem') {
       kv = [
         ['Model', t.model],
         ['Akun Aktif', `${t.account?.alias || '--'} (${t.account?.email || '--'})`],
+        ['Skill / Memori', t.memSkillActive ? 'Aktif membaca/menulis skill atau rules' : 'Standard workspace context'],
         ['Fase', t.phase],
         ['Langkah / Token', `${t.stepCount} langkah · ${t.tokenStr}`],
-        ['Durasi', t.duration]
+        ['Durasi', t.status === 'running' ? fmtElapsed(t.startTimeIso, t.duration) : t.duration]
       ];
       items = (t.steps || []).slice(-6).reverse().map(s => ({
         title: `${s.summary} [${s.status}]`,
@@ -279,11 +441,12 @@
         err: s.status === 'error'
       }));
     } else if (nodeId === 'n_out') {
-      kv = [['Status Output', t.statusLabel], ['Tujuan', t.channel === 'whatsapp' ? 'Bot WhatsApp' : 'Bot Telegram']];
-      items = [{ title: 'Cuplikan Balasan', text: t.responseSnippet }];
+      const destMap = { whatsapp: 'Bot WhatsApp', cron: 'Hermes Cron Output Log', cli: 'Terminal / CLI', telegram: 'Bot Telegram' };
+      kv = [['Status Output', t.statusLabel], ['Tujuan', destMap[t.channel] || 'Bot Telegram']];
+      items = [{ title: 'Cuplikan Hasil', text: t.responseSnippet }];
     } else {
-      const catMap = { n_code: 'code', n_search: 'search', n_bash: 'terminal', n_sub: 'subagent' };
-      const cat = catMap[nodeId] || 'terminal';
+      const catObj = BRANCH_DEFS.find(([id]) => id === nodeId);
+      const cat = catObj ? catObj[1] : 'terminal';
       const list = filterSteps(cat);
       kv = [['Kategori', cat], ['Total eksekusi', String(t.counts?.[cat] || 0)]];
       items = list.length
@@ -314,7 +477,7 @@
     $('world').style.transform = `translate(${S.panX}px, ${S.panY}px) scale(${S.zoom})`;
   };
   function zoomAt(factor, cx, cy) {
-    const next = Math.min(2.2, Math.max(0.25, S.zoom * factor));
+    const next = Math.min(2.2, Math.max(0.22, S.zoom * factor));
     const ratio = next / S.zoom;
     S.panX = cx - (cx - S.panX) * ratio;
     S.panY = cy - (cy - S.panY) * ratio;
@@ -324,11 +487,11 @@
   function fitCanvas() {
     const st = $('stage').getBoundingClientRect();
     if (!st.width || !st.height) return;
-    const pad = 16;
-    const scale = Math.min((st.width - pad * 2) / 1280, (st.height - pad * 2) / 530, 1.05);
-    S.zoom = Math.max(0.26, scale);
-    S.panX = Math.max(8, (st.width - 1280 * S.zoom) / 2);
-    S.panY = Math.max(8, (st.height - 530 * S.zoom) / 2);
+    const pad = 14;
+    const scale = Math.min((st.width - pad * 2) / WORLD_W, (st.height - pad * 2) / WORLD_H, 1.05);
+    S.zoom = Math.max(0.22, scale);
+    S.panX = Math.max(8, (st.width - WORLD_W * S.zoom) / 2);
+    S.panY = Math.max(8, (st.height - WORLD_H * S.zoom) / 2);
     applyTransform();
   }
 
@@ -358,7 +521,7 @@
     if (S.pointers.size === 2 && S.pinch) {
       const [p1, p2] = [...S.pointers.values()];
       const d = Math.max(10, dist2(p1, p2));
-      const next = Math.min(2.2, Math.max(0.25, S.pinch.zoom * (d / S.pinch.dist)));
+      const next = Math.min(2.2, Math.max(0.22, S.pinch.zoom * (d / S.pinch.dist)));
       const ratio = next / S.pinch.zoom;
       const r = stage.getBoundingClientRect();
       const m = mid2(p1, p2);
@@ -417,6 +580,16 @@
   $('zFit').addEventListener('click', fitCanvas);
   addEventListener('resize', fitCanvas);
 
+  $('followBtn')?.setAttribute('aria-pressed', String(S.follow));
+  $('followBtn')?.addEventListener('click', () => {
+    S.follow = !S.follow;
+    $('followBtn').setAttribute('aria-pressed', String(S.follow));
+    if (S.follow && S.data?.activeTaskId) {
+      S.activeId = S.data.activeTaskId;
+      render();
+    }
+  });
+
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
     S.view = b.dataset.view;
     document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -426,12 +599,15 @@
     if (S.view === 'canvas') fitCanvas();
   }));
 
-  /* ---------- Real-time SSE + fallback ---------- */
+  /* ---------- Real-time SSE + fallback + 1s elapsed timer ---------- */
   function applyPayload(data) {
     if (!data || !Array.isArray(data.tasks)) return;
     S.data = data;
     S.tasks = data.tasks;
-    if (!S.activeId || !S.tasks.some(x => x.id === S.activeId)) {
+    const runningTask = S.tasks.find(x => x.status === 'running');
+    if (S.follow && runningTask) {
+      S.activeId = runningTask.id;
+    } else if (!S.activeId || !S.tasks.some(x => x.id === S.activeId)) {
       S.activeId = data.activeTaskId || S.tasks[0]?.id || null;
     }
     render();
@@ -459,6 +635,13 @@
       }, 2000);
     }
   }
+
+  setInterval(() => {
+    const t = S.tasks.find(x => x.id === S.activeId);
+    if (t && t.status === 'running' && t.startTimeIso) {
+      $('mDuration').textContent = fmtElapsed(t.startTimeIso, t.duration);
+    }
+  }, 1000);
 
   fitCanvas();
   connectStream();

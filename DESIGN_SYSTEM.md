@@ -62,14 +62,15 @@ All colors are defined as OKLCH tokens in `:root` inside `public/deck.css`.
 
 - **Container:** Max width `1440px`, 12-column CSS grid (`gap: 16px`), fluid inline padding `clamp(12px, 3vw, 28px)`.
 - **Desktop grid anatomy:**
-  1. Sticky top control bar (`brand`, `search`, polling `1s/2s/5s`, `pause`, `export`, `Task Map`, `Sync kuota`)
+  1. Sticky top control bar (`brand`, `SSE Live` pill, `search`, stream interval `1s/2s/5s`, `pause`, `export`, `Task Map`, `Sync kuota`)
   2. Row 1 (`s12`): Cluster Verdict banner + 4-fact summary strip
   3. Row 2 (`s4 + s4 + s4`): VPS-1 Gateway card, VPS-2 Worker card, Next Rotation Pick card
   4. Row 3 (`s8 + s4`): Interactive VPS-2 Telemetry Canvas + Reset Queue Timeline
   5. Row 4 (`s12`): AI Quota Matrix table (5 accounts × 4 quota buckets + status)
-  6. Row 5 (`s7 + s5`): Sortable VPS-2 Processes table + Live PM2 Log Tail
+  6. Row 5 (`s7 + s5`): Sortable VPS-2 Processes table (`PM2`, `systemd`, top CPU) + Live Service Log Tail (`PM2`, `hermes-gateway`, `hermes-cron`, `hermes-errors`)
+  7. Row 6 (`s6 + s6`): Live Agent Activity (`AGY + Hermes Worker` direct links to `/task-map?task=<id>`) + Hermes Cron Worker card (`systemd`, PID/RAM, default model/provider, recent executions)
 - **Breakpoints:**
-  - `<= 1180px`: Telemetry/Procs/Logs stack full-width (`s12`); Node cards become 2-column (`s6`) + Pick spans `s12`.
+  - `<= 1180px`: Telemetry/Procs/Logs/Row 6 cards stack full-width (`s12`); Node cards become 2-column (`s6`) + Pick spans `s12`.
   - `<= 1020px`: Top bar wraps search cleanly onto row 2 (`flex: 1 1 100%`) so brand and actions never squish.
   - `<= 860px`: Quota Matrix transforms from wide table into stacked 2×2 account cards with `data-label` headers.
   - `<= 760px`: Single-column deck, expandable mobile search toggle (`#searchToggleBtn`), 44px+ touch controls, compact process table fitting 375px without clipping, and fixed bottom navigation dock (`.dock`).
@@ -117,7 +118,11 @@ All colors are defined as OKLCH tokens in `:root` inside `public/deck.css`.
 - **Approved palette:** Exclusively the OKLCH tokens listed in §3.
 - **Pure `#000`/`#fff` used?** No.
 - **Concept-test verdict:** Distinctively a dual-VPS + AI quota rotation Ops Deck; all visual audit defects fixed (tablet bar, mobile matrix cards, mobile search toggle, 375px process table, `16px` body font).
-- **Project-specific exceptions:** `/task-map` (`public/task-map.html` + `public/task-map.css`) shares `public/deck.css` tokens and adds an n8n-style dot-grid workflow canvas + animated SVG Bezier edges for live cluster execution tracing.
+- **Project-specific exceptions:** `/task-map` (`public/task-map.html` + `public/task-map.css` + `public/task-map.js`) shares `public/deck.css` tokens and renders a `1520×760` n8n-style dot-grid workflow canvas + animated SVG Bezier edges for real-time cluster execution tracing via `/api/task-map/stream` (`fs.watch` + `2s` local probe):
+  - **4 Triggers:** `Bot Telegram`, `Bot WhatsApp`, `CLI / Ops Deck`, `Hermes Cron`.
+  - **Ingress & Transport:** `Prompt / Job`, `Terminal & Bus`, `VPS-1 · rdev`, `VPS-2 · worker` (with bidirectional `SSH ↔` bridge indicator).
+  - **Dual Engines & 4 Sub-nodes:** `AGY Agent` (ports: `Model`, `Akun`, `Konteks`, `Skill / Mem`) + `Hermes Worker` (`systemd`, `cron.db`, `openrouter`).
+  - **9 Execution Branches & Output Sink:** `Code & Files`, `Web & Riset`, `Browser & UI`, `Git & Deploy`, `PM2 & Infra`, `Cron & Timer`, `Media & PDF`, `Subagen & Swarm`, `Shell & VPS-2`, converging to `Output & Kirim`, plus `Ikuti Aktif` auto-follow toggle and vertical `Alur` mode sorting active nodes first.
 
 ## 13. Future page instructions
 

@@ -1,11 +1,25 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const S = { poll: 2000, paused: false, mode: 'dual', data: null, tel: [], hover: -1, filter: '', sort: { k: 'cpu', d: -1 }, rtt: 0, timer: null, logProc: 'rhmt-dashboard' };
+  const S = { poll: 2000, paused: false, mode: 'dual', data: null, tel: [], hover: -1, filter: '', sort: { k: 'cpu', d: -1 }, rtt: 0, timer: null, es: null, logProc: 'rhmt-dashboard' };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const up = s => { if (s == null) return '--'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}hr ${h}j` : `${h}j ${m}m`; };
   const toDate = b => { const r = b?.resetIso || b?.reset; if (!r) return null; const d = new Date(r.includes('T') ? r : r.replace(' ', 'T') + 'Z'); return isNaN(d) ? null : d; };
   const left = d => { if (!d) return null; const ms = d - Date.now(); if (ms <= 0) return 'siap'; const h = Math.floor(ms / 3.6e6), m = Math.floor(ms % 3.6e6 / 6e4); return h >= 24 ? `${Math.floor(h / 24)}hr ${h % 24}j` : `${h}j ${m}m`; };
+  const fmtElapsed = (iso, fallback) => {
+    if (!iso) return fallback || '0s';
+    const sec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+    if (!Number.isFinite(sec)) return fallback || '0s';
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    return m < 60 ? `${m}m ${sec % 60}s` : `${Math.floor(m / 60)}j ${m % 60}m`;
+  };
+  const setSseBadge = (cls, txt) => {
+    const b = $('sseBadge'), t = $('sseText');
+    if (!b || !t) return;
+    b.className = 'live-pill' + (cls ? ' ' + cls : '');
+    t.textContent = txt;
+  };
   const lvl = (pct, inverse) => { // inverse: high usage = bad
     if (pct == null) return '';
     if (inverse) return pct >= 85 ? 'bad' : pct >= 65 ? 'warn' : 'ok';
@@ -41,6 +55,7 @@
     const issues = [], warns = [];
     if (!v1.reachable) issues.push('VPS-1 tidak merespons SSH');
     (d.pm2 || []).filter(p => p.status !== 'online').forEach(p => issues.push(`PM2 ${p.name} ${p.status}`));
+    (d.services || []).filter(s => s.status !== 'active').forEach(s => warns.push(`${s.name} ${s.status}`));
     if (last.cpu >= 85) warns.push(`CPU VPS-2 ${last.cpu}%`);
     if (v2.ram?.pct >= 85) warns.push(`RAM VPS-2 ${v2.ram.pct}%`);
     if (v1.ram?.pct >= 85) warns.push(`RAM VPS-1 ${v1.ram.pct}%`);
@@ -59,18 +74,21 @@
     }
     const otherMin = act ? famMin(act, otherKeys) : null;
     const otherNote = otherMin === 0 ? ` · ${otherName} 0%` : '';
+    const runningAgents = d.tasksSummary?.runningCount || 0;
+    const agentNote = runningAgents > 0 ? ` · ${runningAgents} agen berjalan` : '';
+    const gwUp = (d.services || []).some(s => s.name === 'hermes-gateway' && s.status === 'active');
     const state = issues.length ? 'bad' : warns.length ? 'warn' : 'ok';
     $('verdict').dataset.state = state;
     $('verdictIcon').querySelector('use').setAttribute('href', state === 'ok' ? '#i-check' : '#i-alert');
     $('verdictTitle').textContent = state === 'ok' ? 'Kluster sehat' : state === 'warn' ? 'Perlu perhatian' : 'Ada gangguan';
     $('verdictText').textContent = state === 'ok'
-      ? `2 node online, ${(d.pm2 || []).length} proses PM2 berjalan, kuota ${actName} akun aktif aman${otherNote}.`
+      ? `2 node online, ${(d.pm2 || []).length} PM2${gwUp ? ' + Hermes aktif' : ''}${agentNote}, kuota ${actName} aman${otherNote}.`
       : [...issues, ...warns].slice(0, 3).join(' · ');
     $('fModel').textContent = d.activeModel || '--';
     const actPlan = act?.plan?.label ? ` · ${act.plan.label}` : '';
     $('fAcct').textContent = act ? `${act.alias} · ${act.email.split('@')[0]}${actPlan}` : (d.activeAccount || '--');
     $('fUptime').textContent = up(v2.uptime);
-    $('fRtt').textContent = `${S.rtt} ms`;
+    $('fRtt').textContent = S.rtt ? `${S.rtt} ms` : 'SSE live';
   }
 
   /* ---------- Nodes ---------- */
@@ -84,7 +102,7 @@
     const l1 = v1.loadavg?.[0] ?? 0, lp1 = Math.round(l1 / (v1.cores || 1) * 100);
     $('n1LoadV').innerHTML = `<b>${l1}</b><span> · ${v1.cores || '--'} vCPU</span>`;
     setFill('n1Load', lp1, lvl(lp1, true));
-    $('n1Foot').innerHTML = `<span>uptime <b>${up(v1.uptime)}</b></span><span>port <b>${v1.port ?? '--'}</b></span><span>cek <b>${v1.updatedAt ? new Date(v1.updatedAt).toLocaleTimeString('id-ID', { hour12: false }) : '--'}</b></span>`;
+    $('n1Foot').innerHTML = `<span>uptime <b>${up(v1.uptime)}</b></span><span>port <b>${v1.port ?? '--'}</b></span><span>cek <b>${v1.updatedAt ? new Date(v1.updatedAt).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }) + ' WIB' : '--'}</b></span>`;
 
     $('n2Sub').textContent = `${v2.hostname || '--'} · ${v2.ip || '--'}`;
     const t2 = $('n2Tag'); t2.className = 'tag ok'; t2.textContent = 'online';
@@ -178,20 +196,77 @@
   /* ---------- Processes ---------- */
   function procs(d) {
     const pm2 = d.pm2 || [];
+    const svcs = d.services || [];
     let rows = [
+      ...svcs.map(s => ({ n: s.name, s: `${s.kind} · pid ${s.pid ?? '--'}`, st: s.status, cls: s.status === 'active' ? 'ok' : 'warn', cpu: 0, mv: s.memMb || 0, m: `${s.memMb || 0} MB`, u: up(s.uptimeSec) })),
       ...pm2.map(p => ({ n: p.name, s: `pm2 #${p.id} · restart ${p.restarts}`, st: p.status, cls: p.status === 'online' ? 'ok' : 'bad', cpu: +p.cpu || 0, mv: p.memMb, m: `${p.memMb} MB`, u: up(p.uptimeSec) })),
       ...(d.processes || []).map(p => ({ n: p.cmd, s: `pid ${p.pid}`, st: 'proses', cls: 'cool', cpu: +p.cpu || 0, mv: (+p.mem || 0) * 80, m: `${p.mem}%`, u: '--' }))
     ].filter(r => !S.filter || (r.n + r.s).toLowerCase().includes(S.filter));
     rows.sort((a, b) => S.sort.k === 'name' ? a.n.localeCompare(b.n) * -S.sort.d : (S.sort.k === 'mem' ? a.mv - b.mv : a.cpu - b.cpu) * S.sort.d);
     const off = pm2.filter(p => p.status !== 'online').length;
-    const t = $('pm2Tag'); t.className = 'tag ' + (off ? 'bad' : 'ok'); t.textContent = off ? `${off} PM2 down` : `${pm2.length} PM2 online`;
+    const gwActive = svcs.some(s => s.name === 'hermes-gateway' && s.status === 'active');
+    const t = $('pm2Tag'); t.className = 'tag ' + (off ? 'bad' : 'ok'); t.textContent = off ? `${off} PM2 down` : `${pm2.length} PM2${gwActive ? ' + hermes' : ''}`;
     $('procBody').innerHTML = rows.slice(0, 9).map(r => `<tr><td><div class="proc-n">${esc(r.n)}</div><div class="proc-s">${esc(r.s)}</div></td><td><span class="tag ${r.cls}">${esc(r.st)}</span></td><td class="r"><span class="bar-inline">${r.cpu}%<span class="track"><span class="fill ${lvl(r.cpu, true)}" style="display:block;transform:scaleX(${Math.min(100, r.cpu) / 100})"></span></span></span></td><td class="r num">${esc(r.m)}</td><td class="r num col-m">${r.u}</td></tr>`).join('')
       || '<tr><td colspan="5" class="empty">Tidak ada proses cocok dengan filter.</td></tr>';
     const sel = $('logProc');
+    const fixedLogs = [
+      { v: 'hermes-gateway', label: 'hermes-gateway (systemd)' },
+      { v: 'hermes-cron', label: 'hermes-cron (executions)' },
+      { v: 'hermes-errors', label: 'hermes-errors (file)' }
+    ];
     const names = pm2.map(p => p.name).join('|');
-    if (sel.dataset.names !== names && pm2.length) {
+    if (sel.dataset.names !== names) {
       sel.dataset.names = names;
-      sel.innerHTML = pm2.map(p => `<option ${p.name === S.logProc ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+      const pm2Opts = (pm2.length ? pm2.map(p => ({ v: p.name, label: `${p.name} (PM2)` })) : [{ v: 'rhmt-dashboard', label: 'rhmt-dashboard (PM2)' }]);
+      sel.innerHTML = [...pm2Opts, ...fixedLogs].map(o => `<option value="${esc(o.v)}" ${o.v === S.logProc ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
+    }
+  }
+
+  /* ---------- Live Agents & Hermes Cron ---------- */
+  function automation(d) {
+    const CH = { telegram: 'Telegram', whatsapp: 'WhatsApp', cron: 'Hermes Cron', cli: 'CLI / Ops' };
+    const ts = d.tasksSummary || {};
+    let tasks = ts.tasks || [];
+    if (S.filter) tasks = tasks.filter(t => `${t.title} ${t.channel} ${t.model} ${t.phase}`.toLowerCase().includes(S.filter));
+    $('agentSub').textContent = ts.runningCount
+      ? `${ts.runningCount} aktif · ${tasks.length} terpantau`
+      : `${tasks.length} task terakhir (AGY + Hermes)`;
+    $('agentList').innerHTML = tasks.slice(0, 5).map(t => {
+      const cls = t.status === 'running' ? 'warn' : (t.status === 'error' ? 'bad' : 'ok');
+      const dur = t.status === 'running' ? fmtElapsed(t.startTimeIso, t.duration) : (t.duration || '--');
+      const eng = t.engine === 'hermes' ? 'Hermes' : 'AGY';
+      const ch = CH[t.channel] || t.channel || 'CLI';
+      return `<li><a class="live-item ${t.status === 'running' ? 'is-running' : ''}" href="/task-map?task=${encodeURIComponent(t.id)}">`
+        + `<div class="live-top"><span class="live-title">${esc(t.title)}</span><span class="tag ${cls}">${esc(t.statusLabel || t.status)}</span></div>`
+        + `<div class="live-meta"><span>${esc(ch)}</span><span>engine <b>${esc(eng)}</b></span><span>fase <b>${esc(t.phase || '--')}</b></span><span>${t.stepCount || 0} step · <b data-live-start="${t.status === 'running' ? esc(t.startTimeIso || '') : ''}">${esc(dur)}</b></span></div>`
+        + `</a></li>`;
+    }).join('') || '<li class="live-empty">Belum ada task agen yang cocok.</li>';
+
+    const h = d.hermes || {}, gw = h.gateway || {};
+    const ht = $('hermesTag');
+    ht.className = 'tag ' + (gw.active ? 'ok' : 'warn');
+    ht.textContent = gw.active ? 'aktif' : (gw.state || 'nonaktif');
+    $('hModel').textContent = `${(h.model || gw.model || '--').split('/').pop()} · ${h.provider || gw.provider || '--'}`;
+    $('hProc').textContent = `${gw.pid ? `PID ${gw.pid}` : 'standby'} · ${gw.memMb ?? 0} MB`;
+    $('hJobs').textContent = `${gw.activeJobs ?? 0} aktif · ${gw.runningJobs ?? 0} jalan`;
+    $('hLast').textContent = gw.lastRunAt ? `${new Date(gw.lastRunAt).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' })} WIB · ${gw.lastStatus || 'ok'}` : 'belum ada run';
+
+    const execs = (h.recentExecutions || []).slice(0, 4);
+    const jobs = (h.jobs || []).slice(0, 4);
+    if (execs.length) {
+      $('hermesList').innerHTML = execs.map(ex => {
+        const stCls = ex.status === 'completed' || ex.status === 'ok' ? 'ok' : (ex.status === 'running' ? 'warn' : 'bad');
+        const when = ex.finishedAt || ex.claimedAt;
+        const whenStr = when ? new Date(when).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }) : '--';
+        return `<li class="cron-item"><div class="cron-top"><span class="live-title">${esc(ex.name)}</span><span class="tag ${stCls}">${esc(ex.status)}</span></div>`
+          + `<div class="cron-meta"><span>jadwal ${esc(ex.schedule || 'once')}</span><span>${esc(whenStr)} WIB</span><span>${ex.noAgent ? 'script' : 'agent'}</span></div>`
+          + `${ex.outputPreview ? `<p class="cron-out">${esc(ex.outputPreview)}</p>` : ''}</li>`;
+      }).join('');
+    } else if (jobs.length) {
+      $('hermesList').innerHTML = jobs.map(j => `<li class="cron-item"><div class="cron-top"><span class="live-title">${esc(j.name)}</span><span class="tag ${j.enabled ? 'ok' : 'plain'}">${j.enabled ? 'aktif' : 'jeda'}</span></div>`
+        + `<div class="cron-meta"><span>${esc(j.schedule || '--')}</span><span>${esc(j.lastStatus || 'menunggu')}</span></div></li>`).join('');
+    } else {
+      $('hermesList').innerHTML = '<li class="live-empty">Gateway siap · belum ada cron job terdaftar di worker ini.</li>';
     }
   }
 
@@ -255,7 +330,7 @@
   /* ---------- Data ---------- */
   function renderAll() {
     const d = S.data; if (!d) return;
-    verdict(d); nodes(d); pick(d); timeline(d); matrix(d); procs(d); chart();
+    verdict(d); nodes(d); pick(d); timeline(d); matrix(d); procs(d); automation(d); chart();
   }
   async function status() {
     try {
@@ -270,6 +345,54 @@
       $('verdictText').textContent = 'Gagal menghubungi /api/status. Mencoba lagi otomatis.';
     }
   }
+  function stopFallbackLoop() {
+    if (S.timer) { clearInterval(S.timer); S.timer = null; }
+  }
+  function startFallbackLoop() {
+    stopFallbackLoop();
+    S.timer = setInterval(() => { if (!S.paused) status(); }, S.poll);
+  }
+  function disconnectStream() {
+    if (S.es) {
+      try { S.es.close(); } catch (_) {}
+      S.es = null;
+    }
+  }
+  function connectStream() {
+    disconnectStream();
+    if (S.paused) {
+      stopFallbackLoop();
+      setSseBadge('warn', 'Dijeda');
+      return;
+    }
+    if (!window.EventSource) {
+      setSseBadge('', `Poll ${S.poll / 1000}s`);
+      startFallbackLoop();
+      return;
+    }
+    setSseBadge('', 'Menghubungkan');
+    const es = new EventSource(`/api/stream?interval=${S.poll}`);
+    S.es = es;
+    es.onopen = () => {
+      stopFallbackLoop();
+      setSseBadge('ok', 'SSE Live');
+    };
+    es.onmessage = (ev) => {
+      if (S.paused) return;
+      try {
+        const d = JSON.parse(ev.data);
+        S.data = d;
+        S.tel = d.telemetry || [];
+        renderAll();
+        setSseBadge('ok', 'SSE Live');
+      } catch (_) {}
+    };
+    es.onerror = () => {
+      if (S.paused) return;
+      setSseBadge('warn', 'Reconnect…');
+      if (!S.timer) startFallbackLoop();
+    };
+  }
   async function logs() {
     try {
       const res = await fetch(`/api/logs?process=${encodeURIComponent(S.logProc)}&lines=40`, { cache: 'no-store' });
@@ -278,20 +401,29 @@
       let lines = [...(d.out || []).map(l => ['', l]), ...(d.err || []).map(l => ['err', l])].filter(([, l]) => l);
       if (S.filter) lines = lines.filter(([, l]) => l.toLowerCase().includes(S.filter));
       box.innerHTML = lines.map(([c, l]) => `<div class="${c}">${esc(l)}</div>`).join('') || '<div class="empty">Belum ada log untuk proses ini.</div>';
-      $('logSub').textContent = `${d.out?.length || 0} out · ${d.err?.length || 0} err`;
+      $('logSub').textContent = `${d.out?.length || 0} out · ${d.err?.length || 0} err${d.source ? ` · ${d.source}` : ''}`;
       if (atBottom) box.scrollTop = box.scrollHeight;
     } catch { $('logBox').innerHTML = '<div class="err">Gagal memuat log. Coba lagi sebentar.</div>'; }
   }
-  function loop() {
-    clearInterval(S.timer);
-    S.timer = setInterval(() => { if (!S.paused) status(); }, S.poll);
+  setInterval(() => { if (!S.paused) logs(); }, 4000);
+  function tickClock() {
+    $('clock').textContent = new Date().toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }).replace(/\./g, ':') + ' WIB';
+    if (!S.paused) {
+      document.querySelectorAll('[data-live-start]').forEach(el => {
+        const iso = el.getAttribute('data-live-start');
+        if (iso) el.textContent = fmtElapsed(iso, el.textContent);
+      });
+    }
   }
-  setInterval(() => { if (!S.paused) logs(); }, 5000);
-  setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }).replace(/\./g, ':') + ' WIB'; }, 1000);
+  tickClock();
+  setInterval(tickClock, 1000);
 
   /* ---------- Controls ---------- */
   document.querySelectorAll('[data-poll]').forEach(b => b.addEventListener('click', () => {
-    S.poll = +b.dataset.poll; document.querySelectorAll('[data-poll]').forEach(x => x.setAttribute('aria-pressed', x === b)); loop();
+    S.poll = +b.dataset.poll;
+    document.querySelectorAll('[data-poll]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    connectStream();
+    if (!S.es) startFallbackLoop();
   }));
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
     S.mode = b.dataset.mode; S.hover = -1; document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -313,8 +445,17 @@
   $('pauseBtn').addEventListener('click', () => {
     S.paused = !S.paused; const b = $('pauseBtn');
     b.querySelector('use').setAttribute('href', S.paused ? '#i-play' : '#i-pause');
-    b.setAttribute('aria-label', S.paused ? 'Lanjutkan polling' : 'Jeda polling'); b.title = b.getAttribute('aria-label');
-    toast(S.paused ? 'Polling dijeda' : 'Polling dilanjutkan');
+    b.setAttribute('aria-label', S.paused ? 'Lanjutkan stream' : 'Jeda stream'); b.title = b.getAttribute('aria-label');
+    if (S.paused) {
+      disconnectStream();
+      stopFallbackLoop();
+      setSseBadge('warn', 'Dijeda');
+    } else {
+      status();
+      logs();
+      connectStream();
+    }
+    toast(S.paused ? 'Stream dijeda' : 'Stream dilanjutkan');
   });
   $('syncBtn').addEventListener('click', async () => {
     const b = $('syncBtn'); b.disabled = true; b.classList.add('is-busy'); b.querySelector('span').textContent = 'Menyinkronkan…';
@@ -328,7 +469,7 @@
     a.download = `rhmt-cluster-${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('Snapshot JSON diunduh');
   });
   $('logProc').addEventListener('change', e => { S.logProc = e.target.value; logs(); });
-  $('filter').addEventListener('input', e => { S.filter = e.target.value.trim().toLowerCase(); if (S.data) { matrix(S.data); procs(S.data); } logs(); });
+  $('filter').addEventListener('input', e => { S.filter = e.target.value.trim().toLowerCase(); if (S.data) { matrix(S.data); procs(S.data); automation(S.data); } logs(); });
   addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('filter').focus(); } });
   addEventListener('resize', () => chart());
 
@@ -339,5 +480,5 @@
   }), { rootMargin: '-45% 0px -50% 0px' });
   ['verdict', 'telemetry', 'quota', 'procs'].forEach(id => io.observe($(id)));
 
-  status(); logs(); loop();
+  status(); logs(); connectStream();
 })();

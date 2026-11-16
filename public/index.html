@@ -31,6 +31,8 @@
     <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
     <symbol id="i-term" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5"/><path d="M12 18h7"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="11" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M8 15h8"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M4 12h3l2-5 4 10 2-5h5"/></symbol>
   </svg>
 
   <header class="bar">
@@ -41,13 +43,14 @@
         <span class="brand-sub" id="clock">--:--:-- WIB</span>
       </span>
     </a>
+    <span class="live-pill" id="sseBadge" title="Status stream SSE real-time"><span class="live-dot"></span><span id="sseText">Menghubungkan</span></span>
     <label class="search" id="filterBar">
       <svg class="i"><use href="#i-search"/></svg>
       <span class="vh">Filter akun, proses, log</span>
       <input id="filter" type="search" placeholder="Filter akun, proses, log" autocomplete="off" />
       <span class="kbd">Ctrl K</span>
     </label>
-    <div class="seg hide-m" role="group" aria-label="Interval polling">
+    <div class="seg hide-m" role="group" aria-label="Interval stream">
       <button type="button" data-poll="1000" aria-pressed="false">1s</button>
       <button type="button" data-poll="2000" aria-pressed="true">2s</button>
       <button type="button" data-poll="5000" aria-pressed="false">5s</button>
@@ -186,7 +189,7 @@
       <div class="card-head">
         <div>
           <h2 class="card-title"><svg class="i"><use href="#i-cpu"/></svg>Proses VPS-2</h2>
-          <div class="card-sub" id="procSub">PM2 + top CPU</div>
+          <div class="card-sub" id="procSub">PM2, systemd, dan top CPU</div>
         </div>
         <span class="tag" id="pm2Tag">--</span>
       </div>
@@ -207,12 +210,41 @@
     <article class="card s5" id="logs">
       <div class="card-head">
         <div>
-          <h2 class="card-title"><svg class="i"><use href="#i-term"/></svg>Log PM2</h2>
+          <h2 class="card-title"><svg class="i"><use href="#i-term"/></svg>Log Layanan</h2>
           <div class="card-sub" id="logSub">35 baris terakhir</div>
         </div>
-        <label><span class="vh">Pilih proses</span><select class="select" id="logProc"><option>rhmt-dashboard</option></select></label>
+        <label><span class="vh">Pilih layanan log</span><select class="select" id="logProc"><option value="rhmt-dashboard">rhmt-dashboard (PM2)</option><option value="hermes-gateway">hermes-gateway (systemd)</option><option value="hermes-cron">hermes-cron (executions)</option><option value="hermes-errors">hermes-errors (file)</option></select></label>
       </div>
       <div class="log" id="logBox" tabindex="0" aria-label="Isi log">Memuat log…</div>
+    </article>
+
+    <!-- Live Agent Activity + Hermes Cron Worker -->
+    <article class="card s6" id="liveAgents">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-activity"/></svg>Aktivitas Agen Live</h2>
+          <div class="card-sub" id="agentSub">AGY Agent + Hermes Worker</div>
+        </div>
+        <a class="tag cool plain" href="/task-map">Peta Task →</a>
+      </div>
+      <ul class="live-list" id="agentList"><li class="live-empty">Memuat antrean task agen…</li></ul>
+    </article>
+
+    <article class="card s6" id="hermesCard">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-bot"/></svg>Worker Cron Hermes</h2>
+          <div class="card-sub" id="hermesSub">hermes-gateway · systemd</div>
+        </div>
+        <span class="tag" id="hermesTag">--</span>
+      </div>
+      <dl class="facts hermes-facts" id="hermesFacts">
+        <div class="fact"><dt>Model &amp; Provider</dt><dd id="hModel">--</dd></div>
+        <div class="fact"><dt>PID / Memori</dt><dd id="hProc">--</dd></div>
+        <div class="fact"><dt>Job Aktif</dt><dd id="hJobs">--</dd></div>
+        <div class="fact"><dt>Eksekusi Terakhir</dt><dd id="hLast">--</dd></div>
+      </dl>
+      <ul class="cron-list" id="hermesList"><li class="live-empty">Memeriksa database cron Hermes…</li></ul>
     </article>
   </main>
 

@@ -86,6 +86,14 @@
 .tm-legend i.off { background: var(--border-strong); }
 
 .tm-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.follow-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 11px;
+  border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--border);
+  font: 500 12px/1 var(--font-mono); color: var(--ink-muted); cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.follow-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+.follow-btn[aria-pressed="true"] { background: var(--cool-soft); border-color: oklch(68% 0.11 240 / 0.65); color: var(--cool); }
 .zoom-grp { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--border); }
 .zoom-grp button {
   min-width: 32px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px;
@@ -95,7 +103,7 @@
 
 .canvas-stage {
   position: relative;
-  height: clamp(420px, 62vh, 620px);
+  height: clamp(460px, 68vh, 690px);
   background-color: var(--well);
   background-image: radial-gradient(circle, oklch(34% 0.01 250) 1.15px, transparent 1.15px);
   background-size: 22px 22px;
@@ -108,11 +116,11 @@
 
 .canvas-world {
   position: absolute; top: 0; left: 0;
-  width: 1280px; height: 530px;
+  width: 1520px; height: 760px;
   transform-origin: 0 0;
   will-change: transform;
 }
-.edges-svg { position: absolute; inset: 0; width: 1280px; height: 530px; pointer-events: none; overflow: visible; }
+.edges-svg { position: absolute; inset: 0; width: 1520px; height: 760px; pointer-events: none; overflow: visible; }
 
 /* Edges */
 .edge {
@@ -166,6 +174,7 @@
 
 .node--trigger { border-radius: 36px 14px 14px 36px; padding-left: 16px; }
 .node--wide { border-radius: 14px; padding: 12px 16px; }
+.node--branch { padding: 8px 11px; }
 .node--circle {
   border-radius: 50%;
   padding: 0;
@@ -228,11 +237,11 @@
 
 /* Circle sub-node caption placed cleanly under circle */
 .sub-cap {
-  position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%);
-  width: 112px; text-align: center; pointer-events: none;
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  width: 72px; max-width: 72px; text-align: center; pointer-events: none; overflow: hidden;
 }
-.sub-cap strong { display: block; font: 600 12px/1.2 var(--font-display); color: var(--ink); }
-.sub-cap span { display: block; margin-top: 2px; font: 400 11px/1.25 var(--font-mono); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub-cap strong { display: block; font: 600 11.5px/1.2 var(--font-display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub-cap span { display: block; margin-top: 2px; font: 400 10.5px/1.25 var(--font-mono); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Bottom port labels under AGY wide card */
 .agy-ports {
@@ -313,7 +322,7 @@
 @media (max-width: 760px) {
   .tm-wrap { padding: 10px 12px 24px; gap: 10px; max-width: 100%; overflow-x: hidden; }
   .tm-rail, .tm-board, .tm-strip { min-width: 0; max-width: 100%; }
-  .canvas-stage { height: clamp(380px, 56dvh, 520px); }
+  .canvas-stage { height: clamp(240px, 36dvh, 330px); }
   .inspector {
     top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 78vh;
     border-left: 0; border-top: 1px solid var(--border);

@@ -2,8 +2,15 @@ const express = require('express');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
-const { getTaskMapData, subscribeTaskMap, startTaskMapMonitor } = require('./taskMapService');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const {
+    getTaskMapData,
+    getClusterSnapshot,
+    getHermesDetails,
+    subscribeTaskMap,
+    startTaskMapMonitor
+} = require('./taskMapService');
 const {
     startMonitors,
     refreshAllQuotas,
@@ -11,6 +18,7 @@ const {
     getVps1Snapshot
 } = require('./quotaService');
 
+const execFileAsync = promisify(execFile);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -27,6 +35,17 @@ const MAX_TELEMETRY = 60;
 let prevNetRx = 0;
 let prevNetTx = 0;
 let prevCpuTimes = null;
+
+// Non-blocking background caches for VPS-2 system probes & live task state
+let cachedPm2 = [];
+let cachedProcesses = [];
+let cachedDisk = { used: 4.1, total: 153.9 };
+let cachedTaskSnap = null;
+let cachedHermesDetails = null;
+let isRefreshingSystem = false;
+
+// SSE subscribers for main Ops Deck real-time updates
+const statusStreamClients = new Set();
 
 function getCpuTimes() {
     try {
@@ -59,7 +78,63 @@ function getNetBytes() {
     }
 }
 
-setInterval(() => {
+async function refreshSystemCache() {
+    if (isRefreshingSystem) return;
+    isRefreshingSystem = true;
+    try {
+        const [pm2Res, psRes, dfRes] = await Promise.allSettled([
+            execFileAsync('pm2', ['jlist'], { timeout: 3500 }),
+            execFileAsync('ps', ['-eo', 'pid,comm,%cpu,%mem', '--sort=-%cpu'], { timeout: 2500 }),
+            execFileAsync('df', ['-B1', '/'], { timeout: 2000 })
+        ]);
+
+        if (pm2Res.status === 'fulfilled' && pm2Res.value.stdout) {
+            try {
+                const list = JSON.parse(pm2Res.value.stdout);
+                cachedPm2 = list.map(p => ({
+                    id: p.pm_id,
+                    name: p.name,
+                    status: p.pm2_env?.status || 'unknown',
+                    cpu: p.monit?.cpu ?? 0,
+                    memMb: Math.round((p.monit?.memory || 0) / 1024 / 1024),
+                    restarts: p.pm2_env?.restart_time ?? 0,
+                    uptimeSec: p.pm2_env?.pm_uptime ? Math.max(0, Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000)) : 0
+                }));
+            } catch (_) {}
+        }
+
+        if (psRes.status === 'fulfilled' && psRes.value.stdout) {
+            cachedProcesses = psRes.value.stdout.trim().split('\n').slice(1, 9).map(line => {
+                const parts = line.trim().split(/\s+/);
+                return {
+                    pid: Number(parts[0]),
+                    cmd: parts[1],
+                    cpu: Number(parts[2]),
+                    mem: Number(parts[3])
+                };
+            }).filter(p => Number.isFinite(p.pid));
+        }
+
+        if (dfRes.status === 'fulfilled' && dfRes.value.stdout) {
+            const rows = dfRes.value.stdout.trim().split('\n');
+            if (rows[1]) {
+                const cols = rows[1].trim().split(/\s+/);
+                const totalBytes = Number(cols[1]);
+                const usedBytes = Number(cols[2]);
+                if (Number.isFinite(usedBytes) && Number.isFinite(totalBytes) && totalBytes > 0) {
+                    cachedDisk = {
+                        used: Math.round((usedBytes / (1024 ** 3)) * 10) / 10,
+                        total: Math.round((totalBytes / (1024 ** 3)) * 10) / 10
+                    };
+                }
+            }
+        }
+    } finally {
+        isRefreshingSystem = false;
+    }
+}
+
+function sampleTelemetryPoint() {
     const curCpu = getCpuTimes();
     let cpuPct = 0;
     if (prevCpuTimes) {
@@ -103,7 +178,7 @@ setInterval(() => {
     if (telemetryHistory.length > MAX_TELEMETRY) {
         telemetryHistory.shift();
     }
-}, 2000);
+}
 
 (function seedTelemetry() {
     const totalMem = Math.round(os.totalmem() / 1024 / 1024);
@@ -132,16 +207,8 @@ function getVps2Metrics() {
     const totalMem = Math.round(os.totalmem() / 1024 / 1024);
     const freeMem = Math.round(os.freemem() / 1024 / 1024);
     const usedMem = totalMem - freeMem;
-
-    let diskUsedGb = 4.1;
-    let diskTotalGb = 153.9;
-    try {
-        const df = execSync("df -B1 / | awk 'NR==2 {print $3,$2}'", { encoding: 'utf8' }).trim().split(/\s+/);
-        if (df.length === 2) {
-            diskUsedGb = Math.round((Number(df[0]) / (1024 ** 3)) * 10) / 10;
-            diskTotalGb = Math.round((Number(df[1]) / (1024 ** 3)) * 10) / 10;
-        }
-    } catch (_) {}
+    const diskUsedGb = cachedDisk.used;
+    const diskTotalGb = cachedDisk.total;
 
     return {
         hostname: os.hostname(),
@@ -164,64 +231,146 @@ function getVps2Metrics() {
     };
 }
 
-function getPm2List() {
-    try {
-        const raw = execSync('pm2 jlist 2>/dev/null', { encoding: 'utf8', timeout: 4000 });
-        const list = JSON.parse(raw);
-        return list.map(p => ({
-            id: p.pm_id,
-            name: p.name,
-            status: p.pm2_env?.status || 'unknown',
-            cpu: p.monit?.cpu ?? 0,
-            memMb: Math.round((p.monit?.memory || 0) / 1024 / 1024),
-            restarts: p.pm2_env?.restart_time ?? 0,
-            uptimeSec: p.pm2_env?.pm_uptime ? Math.max(0, Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000)) : 0
-        }));
-    } catch (_) {
-        return [];
-    }
-}
-
-function getTopProcesses() {
-    try {
-        const out = execSync("ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -n 9", { encoding: 'utf8', timeout: 3000 });
-        return out.trim().split('\n').slice(1).map(line => {
-            const parts = line.trim().split(/\s+/);
-            return {
-                pid: Number(parts[0]),
-                cmd: parts[1],
-                cpu: Number(parts[2]),
-                mem: Number(parts[3])
-            };
-        });
-    } catch (_) {
-        return [];
-    }
-}
-
-app.get('/api/status', (req, res) => {
+function getStatusPayload() {
     const quotaSnap = getQuotaSnapshot();
     const vps1 = getVps1Snapshot();
     const vps2 = getVps2Metrics();
+    const cluster = getClusterSnapshot();
+    if (!cachedTaskSnap) {
+        try { cachedTaskSnap = getTaskMapData(); } catch (_) { cachedTaskSnap = { tasks: [] }; }
+    }
+    if (!cachedHermesDetails) {
+        try { cachedHermesDetails = getHermesDetails(); } catch (_) { cachedHermesDetails = null; }
+    }
 
-    res.json({
+    const hermesGw = cluster.hermes || {};
+    const hermesInfo = cachedHermesDetails || { gateway: hermesGw, jobs: [], recentExecutions: [] };
+    const tasks = cachedTaskSnap?.tasks || [];
+
+    return {
         serverTime: new Date().toISOString(),
         quotaUpdatedAt: quotaSnap.updatedAt,
         quotaRefreshing: quotaSnap.refreshing,
         vps2,
         vps1,
+        cluster,
         activeAccount: quotaSnap.activeAccount || '--',
         activeEmail: quotaSnap.activeEmail || '--',
         activeModel: quotaSnap.activeModel || 'Gemini 3.8 Flash',
         accounts: quotaSnap.accounts,
         telemetry: telemetryHistory,
-        pm2: getPm2List(),
-        processes: getTopProcesses()
+        pm2: cachedPm2,
+        services: [
+            {
+                name: 'hermes-gateway',
+                kind: 'systemd',
+                status: hermesGw.active ? 'active' : (hermesGw.state || 'inactive'),
+                subState: hermesGw.subState || 'unknown',
+                pid: hermesGw.pid || null,
+                memMb: hermesGw.memMb || 0,
+                uptimeSec: hermesGw.uptimeSec || 0,
+                model: hermesInfo.model || hermesGw.model || 'nvidia/nemotron-3.5-lightning:free',
+                provider: hermesInfo.provider || hermesGw.provider || 'openrouter',
+                activeJobs: hermesGw.activeJobs || 0,
+                runningJobs: hermesGw.runningJobs || 0
+            }
+        ],
+        hermes: hermesInfo,
+        tasksSummary: {
+            runningCount: tasks.filter(t => t.status === 'running').length,
+            totalTracked: tasks.length,
+            activeTaskId: cachedTaskSnap?.activeTaskId || null,
+            tasks: tasks.slice(0, 6).map(t => ({
+                id: t.id,
+                shortId: t.shortId,
+                title: t.title,
+                channel: t.channel,
+                engine: t.engine,
+                status: t.status,
+                statusLabel: t.statusLabel,
+                phase: t.phase,
+                stepCount: t.stepCount,
+                duration: t.duration,
+                startTimeIso: t.startTimeIso,
+                model: t.model,
+                activeTools: t.activeTools,
+                errorTools: t.errorTools,
+                lastUpdated: t.lastUpdated
+            }))
+        },
+        processes: cachedProcesses
+    };
+}
+
+function broadcastStatusStream(force = false) {
+    if (statusStreamClients.size === 0) return;
+    const now = Date.now();
+    const payload = JSON.stringify(getStatusPayload());
+    for (const client of statusStreamClients) {
+        if (force || (now - client.lastSentAt >= client.intervalMs - 80)) {
+            client.lastSentAt = now;
+            try {
+                client.res.write(`data: ${payload}\n\n`);
+            } catch (_) {
+                statusStreamClients.delete(client);
+            }
+        }
+    }
+}
+
+// Keep live caches synced from taskMap events (file watchers + local probes)
+subscribeTaskMap((data) => {
+    cachedTaskSnap = data;
+    try { cachedHermesDetails = getHermesDetails(); } catch (_) {}
+    broadcastStatusStream(true);
+});
+
+refreshSystemCache();
+let tickCount = 0;
+setInterval(async () => {
+    tickCount += 1;
+    if (tickCount % 2 === 0) {
+        sampleTelemetryPoint();
+        try { cachedHermesDetails = getHermesDetails(); } catch (_) {}
+    }
+    await refreshSystemCache();
+    broadcastStatusStream(false);
+}, 1000).unref();
+
+app.get('/api/status', (req, res) => {
+    res.json(getStatusPayload());
+});
+
+app.get('/api/stream', (req, res) => {
+    const rawInterval = Number(req.query.interval) || 2000;
+    const intervalMs = Math.min(10000, Math.max(1000, rawInterval));
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no'
+    });
+
+    const client = { res, intervalMs, lastSentAt: Date.now() };
+    statusStreamClients.add(client);
+
+    try {
+        res.write(`data: ${JSON.stringify(getStatusPayload())}\n\n`);
+    } catch (_) {}
+
+    const keepalive = setInterval(() => {
+        try { res.write(': ping\n\n'); } catch (_) {}
+    }, 15000);
+
+    req.on('close', () => {
+        clearInterval(keepalive);
+        statusStreamClients.delete(client);
     });
 });
 
 app.post('/api/refresh-quotas', async (req, res) => {
     const state = await refreshAllQuotas();
+    broadcastStatusStream(true);
     res.json({
         ok: true,
         updatedAt: state.updatedAt,
@@ -235,7 +384,9 @@ app.get('/task-map', (req, res) => {
 
 app.get('/api/task-map', (req, res) => {
     try {
-        res.json(getTaskMapData());
+        const snap = getTaskMapData();
+        cachedTaskSnap = snap;
+        res.json(snap);
     } catch (err) {
         res.status(500).json({ error: err.message, tasks: [] });
     }
@@ -252,7 +403,9 @@ app.get('/api/task-map/stream', (req, res) => {
         res.write(`data: ${JSON.stringify(payload)}\n\n`);
     };
     try {
-        send(getTaskMapData());
+        const snap = getTaskMapData();
+        cachedTaskSnap = snap;
+        send(snap);
     } catch (err) {
         send({ error: err.message, tasks: [] });
     }
@@ -269,22 +422,72 @@ app.get('/api/task-map/stream', (req, res) => {
 app.get('/api/logs', (req, res) => {
     const procName = String(req.query.process || 'rhmt-dashboard').replace(/[^a-zA-Z0-9_-]/g, '');
     const lines = Math.min(100, Math.max(10, Number(req.query.lines) || 35));
-    const logDir = path.join(os.homedir(), '.pm2', 'logs');
-    const outPath = path.join(logDir, `${procName}-out.log`);
-    const errPath = path.join(logDir, `${procName}-error.log`);
 
-    const readTail = (filePath) => {
+    const readTail = (filePath, maxLines = lines) => {
         if (!fs.existsSync(filePath)) return [];
         try {
             const content = fs.readFileSync(filePath, 'utf8');
-            return content.trim().split('\n').slice(-lines);
+            return content.trim().split('\n').slice(-maxLines);
         } catch (_) {
             return [];
         }
     };
 
+    if (procName === 'hermes-gateway') {
+        const gwLog = '/root/.hermes/logs/gateway.log';
+        const errLog = '/root/.hermes/logs/errors.log';
+        return res.json({
+            process: procName,
+            source: 'hermes',
+            out: readTail(gwLog, lines),
+            err: readTail(errLog, Math.min(20, lines))
+        });
+    }
+
+    if (procName === 'hermes-errors') {
+        const errLog = '/root/.hermes/logs/errors.log';
+        return res.json({
+            process: procName,
+            source: 'hermes',
+            out: [],
+            err: readTail(errLog, lines)
+        });
+    }
+
+    if (procName === 'hermes-cron') {
+        const details = getHermesDetails();
+        const out = [
+            `[HERMES GATEWAY] state=${details.gateway?.state || 'unknown'} active=${Boolean(details.gateway?.active)} model=${details.model} (${details.provider})`,
+            `[CRON JOBS] total=${details.jobs.length} active=${details.gateway?.activeJobs || 0} running=${details.gateway?.runningJobs || 0}`
+        ];
+        const err = [];
+        for (const job of details.jobs.slice(0, 8)) {
+            out.push(`JOB ${job.id} "${job.name}" sched="${job.schedule}" enabled=${job.enabled} last=${job.lastStatus || '--'}`);
+        }
+        for (const ex of details.recentExecutions.slice(0, 8)) {
+            out.push(`EXEC ${ex.execId.slice(0, 12)} job="${ex.name}" status=${ex.status} finished=${ex.finishedAt || 'running'}`);
+            if (ex.outputPreview) {
+                out.push(`  OUT: ${ex.outputPreview.replace(/\s+/g, ' ')}`);
+            }
+            if (ex.error) {
+                err.push(`EXEC ${ex.execId.slice(0, 12)} (${ex.name}): ${ex.error}`);
+            }
+        }
+        return res.json({
+            process: procName,
+            source: 'hermes-cron',
+            out: out.slice(-lines),
+            err: err.slice(-lines)
+        });
+    }
+
+    const logDir = path.join(os.homedir(), '.pm2', 'logs');
+    const outPath = path.join(logDir, `${procName}-out.log`);
+    const errPath = path.join(logDir, `${procName}-error.log`);
+
     res.json({
         process: procName,
+        source: 'pm2',
         out: readTail(outPath),
         err: readTail(errPath)
     });
