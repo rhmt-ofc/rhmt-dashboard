@@ -69,8 +69,9 @@ All colors are defined as OKLCH tokens in `:root` inside `public/deck.css`.
   5. Row 4 (`s12`): AI Quota Matrix table (5 accounts × 4 quota buckets + status)
   6. Row 5 (`s7 + s5`): Sortable VPS-2 Processes table (`PM2`, `systemd`, top CPU) + Live Service Log Tail (`PM2`, `hermes-gateway`, `hermes-cron`, `hermes-errors`)
   7. Row 6 (`s6 + s6`): Live Agent Activity (`AGY + Hermes Worker` direct links to `/task-map?task=<id>`) + Hermes Cron Worker card (`systemd`, PID/RAM, default model/provider, recent executions)
+  8. Row 7 (`s12`): GitHub Actions · Cloud Runners deck (`rhteaster-ui/remotion-runner` live execution table, artifacts badge, active runner banner with pulse indicator, and tactile Cloud Render Dispatcher console)
 - **Breakpoints:**
-  - `<= 1180px`: Telemetry/Procs/Logs/Row 6 cards stack full-width (`s12`); Node cards become 2-column (`s6`) + Pick spans `s12`.
+  - `<= 1180px`: Telemetry/Procs/Logs/Row 6/Row 7 deck cards stack cleanly full-width (`s12`); GitHub Actions dual-pane interior collapses to single column; Node cards become 2-column (`s6`) + Pick spans `s12`.
   - `<= 1020px`: Top bar wraps search cleanly onto row 2 (`flex: 1 1 100%`) so brand and actions never squish.
   - `<= 860px`: Quota Matrix transforms from wide table into stacked 2×2 account cards with `data-label` headers.
   - `<= 760px`: Single-column deck, expandable mobile search toggle (`#searchToggleBtn`), 44px+ touch controls, compact process table fitting 375px without clipping, and fixed bottom navigation dock (`.dock`).

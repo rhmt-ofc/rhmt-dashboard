@@ -1,6 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const S = { poll: 2000, paused: false, mode: 'dual', data: null, tel: [], hover: -1, filter: '', sort: { k: 'cpu', d: -1 }, rtt: 0, timer: null, es: null, logProc: 'rhmt-dashboard' };
+  const S = { poll: 2000, paused: false, mode: 'dual', data: null, tel: [], hover: -1, filter: '', sort: { k: 'cpu', d: -1 }, rtt: 0, timer: null, es: null, logProc: 'rhmt-dashboard', ghScale: '1', ghCrf: '22' };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const up = s => { if (s == null) return '--'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}hr ${h}j` : `${h}j ${m}m`; };
@@ -270,6 +270,96 @@
     }
   }
 
+  /* ---------- GitHub Actions & Cloud Runners ---------- */
+  function githubActions(d) {
+    const gh = d.githubActions;
+    if (!gh) return;
+
+    if ($('ghSub')) {
+      $('ghSub').textContent = `${gh.repo || 'rhteaster-ui/remotion-runner'} · ${gh.workflowName || 'Remotion Cloud Render Engine'}`;
+    }
+
+    const t = $('ghTag');
+    if (t) {
+      if (gh.activeRun) {
+        t.className = `tag ${gh.activeRun.badgeClass}`;
+        t.textContent = gh.activeRun.statusLabel;
+      } else if (gh.latestRun?.conclusion === 'failure') {
+        t.className = 'tag bad';
+        t.textContent = 'Gagal';
+      } else {
+        t.className = 'tag ok';
+        t.textContent = 'Runner Siap';
+      }
+    }
+
+    if ($('ghFactStatus')) {
+      $('ghFactStatus').innerHTML = gh.activeRun
+        ? `<span class="amber">1 Aktif · ${esc(gh.activeRun.statusLabel)}</span>`
+        : `<span style="color:var(--ok)">Siap (Idle)</span>`;
+    }
+    if ($('ghFactLatest')) {
+      const lat = gh.latestRun;
+      $('ghFactLatest').innerHTML = lat
+        ? `<b>${esc(lat.durationFmt)}</b><span class="muted"> · ${fmtElapsed(lat.createdAtIso, 'baru')} lalu</span>`
+        : '--';
+    }
+    if ($('ghFactAvg')) {
+      $('ghFactAvg').innerHTML = `<b>${esc(gh.stats?.avgDurationFmt || '--')}</b>`;
+    }
+    if ($('ghFactLimit')) {
+      const rem = gh.rateLimit?.remaining ?? '--';
+      const lim = gh.rateLimit?.limit ?? 5000;
+      $('ghFactLimit').innerHTML = `<b>${rem}</b><span class="muted"> / ${lim}</span>`;
+    }
+
+    const banner = $('ghActiveBanner');
+    if (banner) {
+      if (gh.activeRun) {
+        banner.hidden = false;
+        $('ghActiveTitle').textContent = `Sedang proses di Cloud Runner: ${gh.activeRun.commitMsg || gh.activeRun.displayTitle}`;
+        $('ghActiveSub').innerHTML = `Run #${gh.activeRun.id} · Berjalan <b data-live-start="${esc(gh.activeRun.runStartedAtIso || '')}">${fmtElapsed(gh.activeRun.runStartedAtIso, '0s')}</b> · Branch ${esc(gh.activeRun.branch)}`;
+        const link = $('ghActiveLink');
+        if (link) link.href = gh.activeRun.htmlUrl;
+        const cancelBtn = $('ghCancelBtn');
+        if (cancelBtn) cancelBtn.dataset.runId = gh.activeRun.id;
+      } else {
+        banner.hidden = true;
+      }
+    }
+
+    if ($('ghTotalRuns')) {
+      $('ghTotalRuns').textContent = `${gh.totalRuns || 0} run`;
+    }
+
+    let runs = gh.runs || [];
+    if (S.filter) {
+      runs = runs.filter(r => `${r.name} ${r.commitMsg} ${r.branch} ${r.statusLabel} ${r.actor}`.toLowerCase().includes(S.filter));
+    }
+
+    const body = $('ghRunsBody');
+    if (body) {
+      body.innerHTML = runs.slice(0, 6).map(r => {
+        let artifactHtml = '<span class="muted">--</span>';
+        if (r.artifacts && r.artifacts.length > 0) {
+          const art = r.artifacts[0];
+          artifactHtml = `<span class="gh-artifact-badge" title="${esc(art.name)} (${art.sizeMb} MB)"><svg class="i"><use href="#i-video"/></svg>${art.sizeMb} MB</span>`;
+        }
+        return `<tr>`
+          + `<td><span class="tag ${r.badgeClass}">${esc(r.statusLabel)}</span></td>`
+          + `<td><div class="gh-commit-box">`
+          + `<div class="gh-commit-title" title="${esc(r.commitMsg)}">${esc(r.commitMsg || r.displayTitle || 'Workflow run')}</div>`
+          + `<div class="gh-commit-meta"><span class="gh-commit-sha">${esc(r.commitSha || '--')}</span><span>${esc(r.actor)}</span><span>${fmtElapsed(r.createdAtIso, 'baru')} lalu</span></div>`
+          + `</div></td>`
+          + `<td><span class="gh-branch-pill"><svg class="i"><use href="#i-branch"/></svg>${esc(r.branch)}</span></td>`
+          + `<td class="r num"><b>${esc(r.durationFmt)}</b></td>`
+          + `<td class="r">${artifactHtml}</td>`
+          + `<td class="r"><a class="btn btn--sm" href="${esc(r.htmlUrl)}" target="_blank" rel="noopener">Log ↗</a></td>`
+          + `</tr>`;
+      }).join('') || '<tr><td colspan="6" class="empty">Tidak ada run GitHub Actions yang cocok.</td></tr>';
+    }
+  }
+
   /* ---------- Chart ---------- */
   function chart() {
     const pts = S.tel, cv = $('chart'), empty = $('chartEmpty'), r = cv.parentElement.getBoundingClientRect(), dpr = devicePixelRatio || 1;
@@ -330,7 +420,7 @@
   /* ---------- Data ---------- */
   function renderAll() {
     const d = S.data; if (!d) return;
-    verdict(d); nodes(d); pick(d); timeline(d); matrix(d); procs(d); automation(d); chart();
+    verdict(d); nodes(d); pick(d); timeline(d); matrix(d); procs(d); automation(d); githubActions(d); chart();
   }
   async function status() {
     try {
@@ -469,16 +559,114 @@
     a.download = `rhmt-cluster-${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('Snapshot JSON diunduh');
   });
   $('logProc').addEventListener('change', e => { S.logProc = e.target.value; logs(); });
-  $('filter').addEventListener('input', e => { S.filter = e.target.value.trim().toLowerCase(); if (S.data) { matrix(S.data); procs(S.data); automation(S.data); } logs(); });
+  $('filter').addEventListener('input', e => { S.filter = e.target.value.trim().toLowerCase(); if (S.data) { matrix(S.data); procs(S.data); automation(S.data); githubActions(S.data); } logs(); });
   addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('filter').focus(); } });
   addEventListener('resize', () => chart());
+
+  /* ---------- GitHub Actions Controls ---------- */
+  $('ghRefreshBtn')?.addEventListener('click', async () => {
+    const b = $('ghRefreshBtn'); b.disabled = true; b.classList.add('is-busy');
+    try {
+      const r = await fetch('/api/github-actions/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo: 'rhteaster-ui/remotion-runner' })
+      });
+      const j = await r.json();
+      if (S.data) S.data.githubActions = j.data;
+      githubActions(S.data);
+      toast('Status GitHub Actions disinkronkan');
+    } catch {
+      toast('Gagal sinkron GitHub Actions', false);
+    } finally {
+      b.disabled = false; b.classList.remove('is-busy');
+    }
+  });
+
+  document.querySelectorAll('#ghScaleSeg button').forEach(b => b.addEventListener('click', () => {
+    S.ghScale = b.dataset.scale;
+    document.querySelectorAll('#ghScaleSeg button').forEach(x => {
+      x.setAttribute('aria-pressed', x === b);
+      x.classList.toggle('on', x === b);
+    });
+  }));
+
+  document.querySelectorAll('#ghCrfSeg button').forEach(b => b.addEventListener('click', () => {
+    S.ghCrf = b.dataset.crf;
+    document.querySelectorAll('#ghCrfSeg button').forEach(x => {
+      x.setAttribute('aria-pressed', x === b);
+      x.classList.toggle('on', x === b);
+    });
+  }));
+
+  $('ghDispatchForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('ghDispatchBtn');
+    btn.disabled = true; btn.classList.add('is-busy');
+    btn.querySelector('span').textContent = 'Mengirim Dispatch…';
+    const comp = ($('ghInputComp')?.value || '').trim();
+    const zipUrl = ($('ghInputZip')?.value || '').trim();
+    try {
+      const r = await fetch('/api/github-actions/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          repo: 'rhteaster-ui/remotion-runner',
+          workflow: 'render.yml',
+          branch: 'main',
+          inputs: {
+            composition: comp,
+            scale: S.ghScale,
+            crf: S.ghCrf,
+            zip_url: zipUrl
+          }
+        })
+      });
+      const res = await r.json();
+      if (res.ok) {
+        toast('Workflow render berhasil ditrigger ke Cloud Runner!');
+        status();
+      } else {
+        throw new Error(res.error || 'Gagal');
+      }
+    } catch (err) {
+      toast(err.message || 'Gagal mentrigger cloud render', false);
+    } finally {
+      btn.disabled = false; btn.classList.remove('is-busy');
+      btn.querySelector('span').textContent = 'Trigger Cloud Render';
+    }
+  });
+
+  $('ghCancelBtn')?.addEventListener('click', async () => {
+    const runId = $('ghCancelBtn')?.dataset.runId;
+    if (!runId) return;
+    const ok = confirm(`Batalkan workflow run #${runId} di cloud?`);
+    if (!ok) return;
+    try {
+      const r = await fetch('/api/github-actions/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo: 'rhteaster-ui/remotion-runner', runId })
+      });
+      const res = await r.json();
+      if (res.ok) {
+        toast(`Run #${runId} dibatalkan`);
+        status();
+      }
+    } catch {
+      toast('Gagal membatalkan run', false);
+    }
+  });
 
   // Dock highlight
   const dockLinks = [...document.querySelectorAll('.dock a[href^="#"]')];
   const io = new IntersectionObserver(es => es.forEach(en => {
     if (en.isIntersecting) dockLinks.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (en.target.id === 'verdict' ? 'top' : en.target.id)));
   }), { rootMargin: '-45% 0px -50% 0px' });
-  ['verdict', 'telemetry', 'quota', 'procs'].forEach(id => io.observe($(id)));
+  ['verdict', 'telemetry', 'quota', 'procs', 'githubCard'].forEach(id => {
+    const el = $(id);
+    if (el) io.observe(el);
+  });
 
   status(); logs(); connectStream();
 })();

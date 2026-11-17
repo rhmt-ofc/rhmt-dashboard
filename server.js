@@ -17,6 +17,14 @@ const {
     getQuotaSnapshot,
     getVps1Snapshot
 } = require('./quotaService');
+const {
+    startGitHubActionsMonitor,
+    getGitHubActionsSnapshot,
+    refreshGitHubActions,
+    dispatchWorkflow,
+    cancelWorkflowRun,
+    subscribeGitHubActions
+} = require('./githubActionsService');
 
 const execFileAsync = promisify(execFile);
 const app = express();
@@ -24,6 +32,7 @@ const PORT = process.env.PORT || 3000;
 
 startMonitors();
 startTaskMapMonitor();
+startGitHubActionsMonitor();
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -298,7 +307,8 @@ function getStatusPayload() {
                 lastUpdated: t.lastUpdated
             }))
         },
-        processes: cachedProcesses
+        processes: cachedProcesses,
+        githubActions: getGitHubActionsSnapshot()
     };
 }
 
@@ -322,6 +332,10 @@ function broadcastStatusStream(force = false) {
 subscribeTaskMap((data) => {
     cachedTaskSnap = data;
     try { cachedHermesDetails = getHermesDetails(); } catch (_) {}
+    broadcastStatusStream(true);
+});
+
+subscribeGitHubActions(() => {
     broadcastStatusStream(true);
 });
 
@@ -376,6 +390,40 @@ app.post('/api/refresh-quotas', async (req, res) => {
         updatedAt: state.updatedAt,
         accountsCount: state.accounts.length
     });
+});
+
+app.get('/api/github-actions', (req, res) => {
+    res.json(getGitHubActionsSnapshot());
+});
+
+app.post('/api/github-actions/refresh', async (req, res) => {
+    try {
+        const snap = await refreshGitHubActions(req.body?.repo, true);
+        broadcastStatusStream(true);
+        res.json({ ok: true, data: snap });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
+app.post('/api/github-actions/dispatch', async (req, res) => {
+    try {
+        const result = await dispatchWorkflow(req.body || {});
+        broadcastStatusStream(true);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
+app.post('/api/github-actions/cancel', async (req, res) => {
+    try {
+        const result = await cancelWorkflowRun(req.body || {});
+        broadcastStatusStream(true);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+    }
 });
 
 app.get('/task-map', (req, res) => {

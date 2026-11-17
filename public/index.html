@@ -33,6 +33,11 @@
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="11" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M8 15h8"/></symbol>
     <symbol id="i-activity" viewBox="0 0 24 24"><path d="M4 12h3l2-5 4 10 2-5h5"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></symbol>
+    <symbol id="i-cloud-run" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><polygon points="12 11 15 13.5 12 16 12 11" fill="currentColor"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></symbol>
   </svg>
 
   <header class="bar">
@@ -245,6 +250,118 @@
         <div class="fact"><dt>Eksekusi Terakhir</dt><dd id="hLast">--</dd></div>
       </dl>
       <ul class="cron-list" id="hermesList"><li class="live-empty">Memeriksa database cron Hermes…</li></ul>
+    </article>
+
+    <!-- GitHub Actions · Cloud Runners & Remotion Render Engine -->
+    <article class="card s12" id="githubCard">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="i"><use href="#i-github"/></svg>GitHub Actions · Cloud Runners</h2>
+          <div class="card-sub" id="ghSub">rhteaster-ui/remotion-runner · Remotion Cloud Render Engine</div>
+        </div>
+        <div class="card-actions">
+          <span class="tag" id="ghTag">--</span>
+          <button class="btn btn--icon" type="button" id="ghRefreshBtn" aria-label="Segarkan GitHub Actions" title="Segarkan status GitHub Actions">
+            <svg class="i ico"><use href="#i-refresh"/></svg>
+            <svg class="i spin"><use href="#i-refresh"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick KPI Facts Strip -->
+      <dl class="facts gh-facts" id="ghFacts">
+        <div class="fact"><dt>Status Runner</dt><dd id="ghFactStatus"><span class="skel" style="width:60%"></span></dd></div>
+        <div class="fact"><dt>Render Terakhir</dt><dd id="ghFactLatest"><span class="skel" style="width:70%"></span></dd></div>
+        <div class="fact"><dt>Rata-rata Durasi</dt><dd id="ghFactAvg"><span class="skel" style="width:50%"></span></dd></div>
+        <div class="fact"><dt>Sisa Kuota API</dt><dd id="ghFactLimit"><span class="skel" style="width:40%"></span></dd></div>
+      </dl>
+
+      <!-- Active Running Banner (shown only when queued or in_progress) -->
+      <div class="gh-active-banner" id="ghActiveBanner" hidden>
+        <div class="gh-active-dot"></div>
+        <div class="gh-active-info">
+          <div class="gh-active-title" id="ghActiveTitle">Sedang me-render video di Cloud Actions Runner…</div>
+          <div class="gh-active-sub" id="ghActiveSub">Run #-- · Dimulai -- lalu · Branch main</div>
+        </div>
+        <div class="gh-active-actions">
+          <a class="btn btn--sm" id="ghActiveLink" href="#" target="_blank" rel="noopener">Log Cloud ↗</a>
+          <button class="btn btn--sm btn--danger" id="ghCancelBtn" type="button">Batalkan</button>
+        </div>
+      </div>
+
+      <!-- Two-column Deck Interior -->
+      <div class="gh-deck-grid">
+        <!-- Left: Workflow Runs Table -->
+        <div class="gh-feed-pane">
+          <div class="gh-pane-head">
+            <h3 class="gh-pane-title">Riwayat Eksekusi Runner</h3>
+            <span class="tag plain" id="ghTotalRuns">-- run</span>
+          </div>
+          <div class="scroll-x">
+            <table class="gh-runs-table">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Commit &amp; Info</th>
+                  <th>Branch</th>
+                  <th class="r">Durasi</th>
+                  <th class="r">Aset Artifact</th>
+                  <th class="r">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="ghRunsBody">
+                <tr><td colspan="6"><span class="skel"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Right: Cloud Render Dispatcher Console -->
+        <div class="gh-dispatch-pane">
+          <div class="gh-pane-head">
+            <h3 class="gh-pane-title">Cloud Render Dispatcher</h3>
+            <span class="tag cool plain">Remotion Runner</span>
+          </div>
+          <p class="gh-dispatch-desc">
+            Trigger pipeline render Remotion di GitHub Actions Cloud Runner dengan resolusi dan CRF pilihan.
+          </p>
+          <form class="gh-dispatch-form" id="ghDispatchForm">
+            <div class="form-group">
+              <label for="ghInputComp">Composition ID</label>
+              <input type="text" id="ghInputComp" class="input-tactile" placeholder="auto-detect (misal: RhmtReview)" autocomplete="off" />
+              <div class="form-hint">Kosongkan untuk deteksi otomatis dari Root.tsx</div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Skala Resolusi</label>
+                <div class="seg seg--tactile" role="group" id="ghScaleSeg" aria-label="Skala Resolusi">
+                  <button type="button" data-scale="1" class="on" aria-pressed="true">1080p (1.0)</button>
+                  <button type="button" data-scale="0.5" aria-pressed="false">540p (0.5)</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Kualitas CRF</label>
+                <div class="seg seg--tactile" role="group" id="ghCrfSeg" aria-label="Kualitas CRF">
+                  <button type="button" data-crf="22" class="on" aria-pressed="true">HQ (22)</button>
+                  <button type="button" data-crf="26" aria-pressed="false">Fast (26)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ghInputZip">Zip Payload URL (Opsional)</label>
+              <input type="url" id="ghInputZip" class="input-tactile" placeholder="https://.../payload.zip" autocomplete="off" />
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--block" id="ghDispatchBtn">
+              <svg class="i ico"><use href="#i-cloud-run"/></svg>
+              <svg class="i spin"><use href="#i-refresh"/></svg>
+              <span>Trigger Cloud Render</span>
+            </button>
+          </form>
+        </div>
+      </div>
     </article>
   </main>
 
