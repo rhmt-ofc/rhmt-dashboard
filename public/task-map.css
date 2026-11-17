@@ -332,6 +332,80 @@
   .inspector.open { transform: translateY(0); }
 }
 
+/* Fullpage Canvas Mode */
+.tm-board.is-fullpage {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: var(--bg) !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.tm-board.is-fullpage .canvas-stage {
+  flex: 1 !important;
+  height: calc(100vh - 54px) !important;
+  border-radius: 0 !important;
+}
+.tm-exit-fullpage {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 100000;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Agent working icon badge */
+.agent-working-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.agent-working-badge svg {
+  width: 13px;
+  height: 13px;
+}
+.node.st-running {
+  box-shadow: 0 0 16px rgba(240, 183, 74, 0.28);
+}
+.agent-active-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(240, 183, 74, 0.15);
+  color: var(--accent);
+  font: 600 11px/1 var(--font-mono);
+}
+
+/* IP masking toggle */
+.ip-maskable {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--ink-muted);
+  user-select: none;
+  font-family: var(--font-mono);
+  padding: 0 2px;
+  border-radius: 2px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.ip-maskable:hover {
+  color: var(--accent);
+  background: var(--well);
+}
+.ip-maskable:active {
+  transform: scale(0.97);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .edge.active, .edge.active-cool, .live-pill.is-live i, .tm-tab .dot.running { animation: none !important; }
 }

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./deck.css" />
+  <link rel="stylesheet" href="./deck.css?v=17948300" />
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -70,6 +70,7 @@
       <svg class="i"><use href="#i-download"/></svg>
     </button>
     <a class="btn hide-m" href="/task-map"><svg class="i"><use href="#i-map"/></svg>Task Map</a>
+    <a class="btn hide-m" href="#githubCard" id="navGhBtn"><svg class="i"><use href="#i-github"/></svg>Actions Runner</a>
     <button class="btn btn--primary" type="button" id="syncBtn">
       <svg class="i ico"><use href="#i-refresh"/></svg><svg class="i spin"><use href="#i-refresh"/></svg>
       <span>Sync kuota</span>
@@ -369,12 +370,13 @@
     <a href="#top" class="on"><svg class="i"><use href="#i-home"/></svg>Ringkas</a>
     <a href="#telemetry"><svg class="i"><use href="#i-pulse"/></svg>Grafik</a>
     <a href="#quota"><svg class="i"><use href="#i-grid"/></svg>Kuota</a>
+    <a href="#githubCard"><svg class="i"><use href="#i-github"/></svg>Actions</a>
     <a href="#procs"><svg class="i"><use href="#i-cpu"/></svg>Proses</a>
     <a href="/task-map"><svg class="i"><use href="#i-map"/></svg>Tasks</a>
   </nav>
 
   <div class="toast" id="toast" role="status"><svg class="i"><use href="#i-check"/></svg><span></span></div>
 
-  <script src="./deck.js" defer></script>
+  <script src="./deck.js?v=17948300" defer></script>
 </body>
 </html>

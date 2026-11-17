@@ -91,10 +91,17 @@
     $('fRtt').textContent = S.rtt ? `${S.rtt} ms` : 'SSE live';
   }
 
+  let isIpHidden = localStorage.getItem('rhmt_hide_ips') === '1';
+  function renderIp(ip) {
+    if (!ip || ip === '--') return '--';
+    const disp = isIpHidden ? '_ _ _' : ip;
+    return `<span class="ip-maskable" data-ip="${esc(ip)}" title="Tekan untuk sembunyikan/tampilkan IP">${esc(disp)}</span>`;
+  }
+
   /* ---------- Nodes ---------- */
   function nodes(d) {
     const v1 = d.vps1 || {}, v2 = d.vps2 || {}, last = d.telemetry?.at(-1) || {};
-    $('n1Sub').textContent = `${v1.hostname || 'rdev'} · ${v1.ip || '--'}`;
+    $('n1Sub').innerHTML = `${esc(v1.hostname || 'rdev')} · ${renderIp(v1.ip)}`;
     const t1 = $('n1Tag'); t1.className = 'tag ' + (v1.reachable ? 'ok' : 'bad'); t1.textContent = v1.reachable ? 'online' : 'offline';
     const r1 = v1.ram || {};
     $('n1RamV').innerHTML = `<b>${r1.used ?? '--'}</b><span> / ${r1.total ?? '--'} MB</span>`;
@@ -104,7 +111,7 @@
     setFill('n1Load', lp1, lvl(lp1, true));
     $('n1Foot').innerHTML = `<span>uptime <b>${up(v1.uptime)}</b></span><span>port <b>${v1.port ?? '--'}</b></span><span>cek <b>${v1.updatedAt ? new Date(v1.updatedAt).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }) + ' WIB' : '--'}</b></span>`;
 
-    $('n2Sub').textContent = `${v2.hostname || '--'} · ${v2.ip || '--'}`;
+    $('n2Sub').innerHTML = `${esc(v2.hostname || '--')} · ${renderIp(v2.ip)}`;
     const t2 = $('n2Tag'); t2.className = 'tag ok'; t2.textContent = 'online';
     $('n2CpuV').innerHTML = `<b>${last.cpu ?? 0}%</b><span> · load ${v2.loadavg?.[0] ?? '--'}</span>`;
     setFill('n2Cpu', last.cpu, lvl(last.cpu, true));
@@ -515,6 +522,18 @@
     connectStream();
     if (!S.es) startFallbackLoop();
   }));
+  /* ---------- Maskable IP listener ---------- */
+  document.addEventListener('click', (e) => {
+    const maskTarget = e.target.closest('.ip-maskable');
+    if (!maskTarget) return;
+    isIpHidden = !isIpHidden;
+    localStorage.setItem('rhmt_hide_ips', isIpHidden ? '1' : '0');
+    document.querySelectorAll('.ip-maskable').forEach(el => {
+      const realIp = el.getAttribute('data-ip') || el.textContent.trim();
+      el.textContent = isIpHidden ? '_ _ _' : realIp;
+    });
+  });
+
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
     S.mode = b.dataset.mode; S.hover = -1; document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
     $('chartSub').textContent = S.mode === 'net' ? 'Throughput jaringan · KB/s' : '60 sampel · jendela 2 menit'; chart();

@@ -5,6 +5,13 @@
   const WORLD_W = 1520;
   const WORLD_H = 760;
 
+  let isIpHidden = localStorage.getItem('rhmt_hide_ips') === '1';
+  const renderIp = ip => {
+    if (!ip || ip === '--') return '--';
+    const disp = isIpHidden ? '_ _ _' : ip;
+    return `<span class="ip-maskable" data-ip="${esc(ip)}" title="Tekan untuk sembunyikan/tampilkan IP">${esc(disp)}</span>`;
+  };
+
   const fmtElapsed = (iso, fallback) => {
     if (!iso) return fallback || '0s';
     const sec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
@@ -281,6 +288,7 @@
       }
       const badge = info.badge ? `<span class="node-badge ${info.badge[0]}">${esc(info.badge[1])}</span>` : '';
       const bolt = cfg.kind === 'trigger' ? `<span class="trig-bolt ${info.hit ? 'hit' : ''}"><svg class="i" style="width:12px;height:12px"><use href="#i-bolt"/></svg></span>` : '';
+      const workIcon = info.cls === 'st-running' ? `<span class="agent-working-badge" title="Tugas aktif sedang dikerjakan"><svg class="i spin"><use href="#i-refresh"/></svg></span>` : '';
       let ports = '';
       if (id === 'n_agy') ports = `<div class="agy-ports"><span>Model</span><span>Akun</span><span>Konteks</span><span>Skill</span></div>`;
       if (id === 'n_hermes') ports = `<div class="agy-ports"><span>systemd</span><span>cron.db</span><span>openrouter</span></div>`;
@@ -288,14 +296,15 @@
         ? `<img src="${cfg.img}" alt="" width="22" height="22" class="node-logo" decoding="async" />`
         : `<svg class="i"><use href="#${cfg.ico}"/></svg>`;
       const kindCls = cfg.kind === 'trigger' ? 'node--trigger' : (cfg.kind === 'wide' ? 'node--wide' : (cfg.kind === 'branch' ? 'node--branch' : ''));
+      const subHtml = id === 'n_vps2' ? renderIp('168.144.101.145') : esc(info.sub || '');
       return `
         <button type="button" class="node ${kindCls} ${stCls}" data-node="${id}" style="left:${cfg.x}px;top:${cfg.y}px;width:${cfg.w}px;height:${cfg.h}px">
           ${bolt}${badge}
           <div class="node-top">
             <span class="node-ico">${icoHtml}</span>
             <div style="min-width:0">
-              <div class="node-title">${esc(cfg.title)}</div>
-              <div class="node-sub">${esc(info.sub || '')}</div>
+              <div class="node-title">${esc(cfg.title)} ${workIcon}</div>
+              <div class="node-sub">${subHtml}</div>
             </div>
           </div>
           ${ports}
@@ -642,6 +651,52 @@
       $('mDuration').textContent = fmtElapsed(t.startTimeIso, t.duration);
     }
   }, 1000);
+
+  /* ---------- Fullpage View Toggle ---------- */
+  const fullPageBtn = $('fullPageBtn');
+  const exitFullPageBtn = $('exitFullPageBtn');
+  const board = document.querySelector('.tm-board');
+
+  function toggleFullPage(enable) {
+    if (!board) return;
+    const isFull = typeof enable === 'boolean' ? enable : !board.classList.contains('is-fullpage');
+    if (isFull) {
+      board.classList.add('is-fullpage');
+      if (exitFullPageBtn) exitFullPageBtn.hidden = false;
+      if (fullPageBtn) {
+        fullPageBtn.classList.add('act');
+        fullPageBtn.setAttribute('aria-pressed', 'true');
+      }
+    } else {
+      board.classList.remove('is-fullpage');
+      if (exitFullPageBtn) exitFullPageBtn.hidden = true;
+      if (fullPageBtn) {
+        fullPageBtn.classList.remove('act');
+        fullPageBtn.setAttribute('aria-pressed', 'false');
+      }
+    }
+    setTimeout(fitCanvas, 60);
+  }
+
+  if (fullPageBtn) fullPageBtn.addEventListener('click', () => toggleFullPage());
+  if (exitFullPageBtn) exitFullPageBtn.addEventListener('click', () => toggleFullPage(false));
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && board && board.classList.contains('is-fullpage')) {
+      toggleFullPage(false);
+    }
+  });
+
+  /* ---------- Global maskable IP listener ---------- */
+  document.addEventListener('click', (e) => {
+    const maskTarget = e.target.closest('.ip-maskable');
+    if (!maskTarget) return;
+    isIpHidden = !isIpHidden;
+    localStorage.setItem('rhmt_hide_ips', isIpHidden ? '1' : '0');
+    document.querySelectorAll('.ip-maskable').forEach(el => {
+      const realIp = el.getAttribute('data-ip') || el.textContent.trim();
+      el.textContent = isIpHidden ? '_ _ _' : realIp;
+    });
+  });
 
   fitCanvas();
   connectStream();
