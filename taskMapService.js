@@ -5,6 +5,12 @@ const { promisify } = require('util');
 const { EventEmitter } = require('events');
 const { getQuotaSnapshot } = require('./quotaService');
 
+let getGitHubActionsSnapshot = null;
+let subscribeGitHubActions = null;
+try {
+  ({ getGitHubActionsSnapshot, subscribeGitHubActions } = require('./githubActionsService'));
+} catch (_) {}
+
 let DatabaseSync = null;
 try {
   ({ DatabaseSync } = require('node:sqlite'));
@@ -864,6 +870,7 @@ function getTaskMapData() {
     activeTaskId: activeTask ? activeTask.id : null,
     cluster: liveCluster,
     activeAccount: activeAcctInfo,
+    githubActions: typeof getGitHubActionsSnapshot === 'function' ? getGitHubActionsSnapshot() : null,
     serverTime: new Date().toISOString()
   };
 }
@@ -914,6 +921,14 @@ function subscribeTaskMap(listener) {
   startTaskMapMonitor();
   taskMapEvents.on('update', listener);
   return () => taskMapEvents.off('update', listener);
+}
+
+if (typeof subscribeGitHubActions === 'function') {
+  subscribeGitHubActions(() => {
+    try {
+      taskMapEvents.emit('update', getTaskMapData());
+    } catch (_) {}
+  });
 }
 
 module.exports = {

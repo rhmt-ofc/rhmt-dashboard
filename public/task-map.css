@@ -400,3 +400,22 @@
 @media (prefers-reduced-motion: reduce) {
   .edge.active, .edge.active-cool, .live-pill.is-live i, .tm-tab .dot.running { animation: none !important; }
 }
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* GitHub Actions section in Task Map */
+.tm-gh-section {
+  scroll-margin-top: 76px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 18px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.tm-gh-section:target,
+.tm-gh-section.highlight {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(240, 183, 74, 0.25);
+}

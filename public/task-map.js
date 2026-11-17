@@ -36,7 +36,10 @@
     drag: null,
     pinch: null,
     didDrag: false,
-    es: null
+    es: null,
+    ghScale: '1',
+    ghCrf: '22',
+    githubActions: null
   };
 
   /* ---------- Spatial layout of n8n world (1520 x 760) ---------- */
@@ -453,6 +456,37 @@
       const destMap = { whatsapp: 'Bot WhatsApp', cron: 'Hermes Cron Output Log', cli: 'Terminal / CLI', telegram: 'Bot Telegram' };
       kv = [['Status Output', t.statusLabel], ['Tujuan', destMap[t.channel] || 'Bot Telegram']];
       items = [{ title: 'Cuplikan Hasil', text: t.responseSnippet }];
+    } else if (nodeId === 'n_git') {
+      const list = filterSteps('git');
+      const gh = S.githubActions;
+      const ghStatusStr = gh?.activeRun
+        ? `1 Runner Aktif (${gh.activeRun.statusLabel})`
+        : (gh?.latestRun ? `Runner Siap · Terakhir: ${gh.latestRun.statusLabel} (${gh.latestRun.durationFmt})` : 'Runner Siap (Idle)');
+      kv = [
+        ['Kategori', 'Git & GitHub Actions'],
+        ['Status Cloud Runner', ghStatusStr],
+        ['Total Eksekusi Task', String(t.counts?.git || 0)]
+      ];
+      items = list.length
+        ? list.map(s => ({ title: `${s.summary} (${s.status})`, text: s.error || s.detail, err: s.status === 'error' }))
+        : [{ title: 'GitHub Actions Remotion Runner', text: 'Terintegrasi langsung di Task Map ini. Pantau status runner dan jalankan cloud render di bawah.' }];
+
+      $('inspBody').innerHTML = `
+        <dl class="insp-kv">${kv.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+        <div class="insp-log">${items.map(it => `<div class="insp-item ${it.err ? 'err' : ''}"><strong>${esc(it.title)}</strong><span>${esc(it.text)}</span></div>`).join('')}</div>
+        <button type="button" class="btn btn--primary" id="inspGhJumpBtn" style="margin-top:14px; width:100%">
+          <svg class="i"><use href="#i-github"/></svg>
+          <span>Buka Panel GitHub Actions ↓</span>
+        </button>
+      `;
+      $('inspGhJumpBtn')?.addEventListener('click', () => {
+        closeInspector();
+        scrollToGitHubSection();
+      });
+      $('backdrop').classList.add('open');
+      $('inspector').classList.add('open');
+      $('inspector').setAttribute('aria-hidden', 'false');
+      return;
     } else {
       const catObj = BRANCH_DEFS.find(([id]) => id === nodeId);
       const cat = catObj ? catObj[1] : 'terminal';
@@ -610,7 +644,11 @@
 
   /* ---------- Real-time SSE + fallback + 1s elapsed timer ---------- */
   function applyPayload(data) {
-    if (!data || !Array.isArray(data.tasks)) return;
+    if (!data) return;
+    if (data.githubActions) {
+      renderGitHubActions(data.githubActions);
+    }
+    if (!Array.isArray(data.tasks)) return;
     S.data = data;
     S.tasks = data.tasks;
     const runningTask = S.tasks.find(x => x.status === 'running');
@@ -698,6 +736,233 @@
     });
   });
 
+  /* ---------- Toast notification ---------- */
+  let toastTimer = null;
+  function toast(msg, ok = true) {
+    const t = $('toast');
+    if (!t) return;
+    t.querySelector('span').textContent = msg;
+    t.className = `toast on ${ok ? 'ok' : 'err'}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = 'toast'; }, 3200);
+  }
+
+  /* ---------- Scroll to GitHub Actions Section ---------- */
+  function scrollToGitHubSection() {
+    const el = $('githubSection');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.classList.add('highlight');
+    setTimeout(() => el.classList.remove('highlight'), 1800);
+  }
+
+  $('navGhBtn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    scrollToGitHubSection();
+  });
+  $('dockGhBtn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    scrollToGitHubSection();
+  });
+
+  /* ---------- GitHub Actions Renderer ---------- */
+  function renderGitHubActions(gh) {
+    if (!gh) return;
+    S.githubActions = gh;
+
+    if ($('ghSub')) {
+      $('ghSub').textContent = `${gh.repo || 'rhteaster-ui/remotion-runner'} · ${gh.workflowName || 'Remotion Cloud Render Engine'}`;
+    }
+
+    const t = $('ghTag');
+    if (t) {
+      if (gh.activeRun) {
+        t.className = `tag ${gh.activeRun.badgeClass}`;
+        t.textContent = gh.activeRun.statusLabel;
+      } else if (gh.latestRun?.conclusion === 'failure') {
+        t.className = 'tag bad';
+        t.textContent = 'Gagal';
+      } else {
+        t.className = 'tag ok';
+        t.textContent = 'Runner Siap';
+      }
+    }
+
+    if ($('ghFactStatus')) {
+      $('ghFactStatus').innerHTML = gh.activeRun
+        ? `<span class="amber">1 Aktif · ${esc(gh.activeRun.statusLabel)}</span>`
+        : `<span style="color:var(--ok)">Siap (Idle)</span>`;
+    }
+    if ($('ghFactLatest')) {
+      const lat = gh.latestRun;
+      $('ghFactLatest').innerHTML = lat
+        ? `<b>${esc(lat.durationFmt)}</b><span class="muted"> · ${fmtElapsed(lat.createdAtIso, 'baru')} lalu</span>`
+        : '--';
+    }
+    if ($('ghFactAvg')) {
+      $('ghFactAvg').innerHTML = `<b>${esc(gh.stats?.avgDurationFmt || '--')}</b>`;
+    }
+    if ($('ghFactLimit')) {
+      const rem = gh.rateLimit?.remaining ?? '--';
+      const lim = gh.rateLimit?.limit ?? 5000;
+      $('ghFactLimit').innerHTML = `<b>${rem}</b><span class="muted"> / ${lim}</span>`;
+    }
+
+    const banner = $('ghActiveBanner');
+    if (banner) {
+      if (gh.activeRun) {
+        banner.hidden = false;
+        $('ghActiveTitle').textContent = `Sedang proses di Cloud Runner: ${gh.activeRun.commitMsg || gh.activeRun.displayTitle}`;
+        $('ghActiveSub').innerHTML = `Run #${gh.activeRun.id} · Berjalan <b data-live-start="${esc(gh.activeRun.runStartedAtIso || '')}">${fmtElapsed(gh.activeRun.runStartedAtIso, '0s')}</b> · Branch ${esc(gh.activeRun.branch)}`;
+        const link = $('ghActiveLink');
+        if (link) link.href = gh.activeRun.htmlUrl;
+        const cancelBtn = $('ghCancelBtn');
+        if (cancelBtn) cancelBtn.dataset.runId = gh.activeRun.id;
+      } else {
+        banner.hidden = true;
+      }
+    }
+
+    if ($('ghTotalRuns')) {
+      $('ghTotalRuns').textContent = `${gh.totalRuns || 0} run`;
+    }
+
+    const body = $('ghRunsBody');
+    if (body) {
+      const runs = gh.runs || [];
+      body.innerHTML = runs.slice(0, 6).map(r => {
+        let artifactHtml = '<span class="muted">--</span>';
+        if (r.artifacts && r.artifacts.length > 0) {
+          const art = r.artifacts[0];
+          artifactHtml = `<span class="gh-artifact-badge" title="${esc(art.name)} (${art.sizeMb} MB)"><svg class="i"><use href="#i-video"/></svg>${art.sizeMb} MB</span>`;
+        }
+        return `<tr>`
+          + `<td><span class="tag ${r.badgeClass}">${esc(r.statusLabel)}</span></td>`
+          + `<td><div class="gh-commit-box">`
+          + `<div class="gh-commit-title" title="${esc(r.commitMsg)}">${esc(r.commitMsg || r.displayTitle || 'Workflow run')}</div>`
+          + `<div class="gh-commit-meta"><span class="gh-commit-sha">${esc(r.commitSha || '--')}</span><span>${esc(r.actor)}</span><span>${fmtElapsed(r.createdAtIso, 'baru')} lalu</span></div>`
+          + `</div></td>`
+          + `<td><span class="gh-branch-pill"><svg class="i"><use href="#i-branch"/></svg>${esc(r.branch)}</span></td>`
+          + `<td class="r num"><b>${esc(r.durationFmt)}</b></td>`
+          + `<td class="r">${artifactHtml}</td>`
+          + `<td class="r"><a class="btn btn--sm" href="${esc(r.htmlUrl)}" target="_blank" rel="noopener">Log ↗</a></td>`
+          + `</tr>`;
+      }).join('') || '<tr><td colspan="6" class="empty">Tidak ada run GitHub Actions yang cocok.</td></tr>';
+    }
+  }
+
+  /* ---------- GitHub Actions Controls (Dispatch, Refresh, Cancel) ---------- */
+  async function fetchGhActionsStatus() {
+    try {
+      const r = await fetch('/api/github-actions');
+      const j = await r.json();
+      if (j) renderGitHubActions(j);
+    } catch (_) {}
+  }
+
+  function initGitHubActionsControls() {
+    $('ghRefreshBtn')?.addEventListener('click', async () => {
+      const b = $('ghRefreshBtn'); b.disabled = true; b.classList.add('is-busy');
+      try {
+        const r = await fetch('/api/github-actions/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo: 'rhteaster-ui/remotion-runner' })
+        });
+        const j = await r.json();
+        if (j.ok && j.data) {
+          renderGitHubActions(j.data);
+          toast('Status GitHub Actions disinkronkan');
+        }
+      } catch {
+        toast('Gagal sinkron GitHub Actions', false);
+      } finally {
+        b.disabled = false; b.classList.remove('is-busy');
+      }
+    });
+
+    document.querySelectorAll('#ghScaleSeg button').forEach(b => b.addEventListener('click', () => {
+      S.ghScale = b.dataset.scale;
+      document.querySelectorAll('#ghScaleSeg button').forEach(x => {
+        x.setAttribute('aria-pressed', x === b);
+        x.classList.toggle('on', x === b);
+      });
+    }));
+
+    document.querySelectorAll('#ghCrfSeg button').forEach(b => b.addEventListener('click', () => {
+      S.ghCrf = b.dataset.crf;
+      document.querySelectorAll('#ghCrfSeg button').forEach(x => {
+        x.setAttribute('aria-pressed', x === b);
+        x.classList.toggle('on', x === b);
+      });
+    }));
+
+    $('ghDispatchForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('ghDispatchBtn');
+      btn.disabled = true; btn.classList.add('is-busy');
+      btn.querySelector('span').textContent = 'Mengirim Dispatch…';
+      const comp = ($('ghInputComp')?.value || '').trim();
+      const zipUrl = ($('ghInputZip')?.value || '').trim();
+      try {
+        const r = await fetch('/api/github-actions/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            repo: 'rhteaster-ui/remotion-runner',
+            workflow: 'render.yml',
+            branch: 'main',
+            inputs: {
+              composition: comp,
+              scale: S.ghScale,
+              crf: S.ghCrf,
+              zip_url: zipUrl
+            }
+          })
+        });
+        const res = await r.json();
+        if (res.ok) {
+          toast('Workflow render berhasil ditrigger ke Cloud Runner!');
+          fetchGhActionsStatus();
+        } else {
+          throw new Error(res.error || 'Gagal');
+        }
+      } catch (err) {
+        toast(err.message || 'Gagal mentrigger cloud render', false);
+      } finally {
+        btn.disabled = false; btn.classList.remove('is-busy');
+        btn.querySelector('span').textContent = 'Trigger Cloud Render';
+      }
+    });
+
+    $('ghCancelBtn')?.addEventListener('click', async () => {
+      const runId = $('ghCancelBtn')?.dataset.runId;
+      if (!runId) return;
+      if (!confirm(`Batalkan workflow run #${runId} di GitHub Cloud?`)) return;
+      const b = $('ghCancelBtn'); b.disabled = true;
+      try {
+        const r = await fetch('/api/github-actions/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo: 'rhteaster-ui/remotion-runner', runId })
+        });
+        const res = await r.json();
+        if (res.ok) {
+          toast(`Run #${runId} berhasil dibatalkan`);
+          fetchGhActionsStatus();
+        } else {
+          throw new Error(res.error || 'Gagal membatalkan');
+        }
+      } catch (err) {
+        toast(err.message || 'Gagal membatalkan run', false);
+      } finally {
+        b.disabled = false;
+      }
+    });
+  }
+
   fitCanvas();
   connectStream();
+  initGitHubActionsControls();
+  fetchGhActionsStatus();
 })();
