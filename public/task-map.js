@@ -65,7 +65,7 @@
     n_code:    { x: 1172, y: 24,  w: 180, h: 62,  kind: 'branch',  ico: 'i-code',    title: 'Code & Files' },
     n_search:  { x: 1172, y: 104, w: 180, h: 62,  kind: 'branch',  ico: 'i-search',  title: 'Web & Riset' },
     n_browser: { x: 1172, y: 184, w: 180, h: 62,  kind: 'branch',  ico: 'i-browser', title: 'Browser & UI' },
-    n_git:     { x: 1172, y: 264, w: 180, h: 62,  kind: 'branch',  ico: 'i-git',     title: 'Git & Deploy' },
+    n_git:     { x: 1172, y: 264, w: 180, h: 62,  kind: 'branch',  ico: 'i-github',  img: './github-official.svg', title: 'GitHub & Deploy' },
     n_svc:     { x: 1172, y: 344, w: 180, h: 62,  kind: 'branch',  ico: 'i-svc',     title: 'PM2 & Infra' },
     n_sched:   { x: 1172, y: 424, w: 180, h: 62,  kind: 'branch',  ico: 'i-cron',    title: 'Cron & Timer' },
     n_media:   { x: 1172, y: 504, w: 180, h: 62,  kind: 'branch',  ico: 'i-media',   title: 'Media & PDF' },
@@ -654,7 +654,6 @@
 
   /* ---------- Fullpage View Toggle ---------- */
   const fullPageBtn = $('fullPageBtn');
-  const exitFullPageBtn = $('exitFullPageBtn');
   const board = document.querySelector('.tm-board');
 
   function toggleFullPage(enable) {
@@ -662,24 +661,25 @@
     const isFull = typeof enable === 'boolean' ? enable : !board.classList.contains('is-fullpage');
     if (isFull) {
       board.classList.add('is-fullpage');
-      if (exitFullPageBtn) exitFullPageBtn.hidden = false;
       if (fullPageBtn) {
         fullPageBtn.classList.add('act');
         fullPageBtn.setAttribute('aria-pressed', 'true');
+        fullPageBtn.innerHTML = '<svg class="i"><use href="#i-close"/></svg><span>Kecilkan</span>';
+        fullPageBtn.title = 'Keluar dari Layar Penuh (Esc)';
       }
     } else {
       board.classList.remove('is-fullpage');
-      if (exitFullPageBtn) exitFullPageBtn.hidden = true;
       if (fullPageBtn) {
         fullPageBtn.classList.remove('act');
         fullPageBtn.setAttribute('aria-pressed', 'false');
+        fullPageBtn.innerHTML = '<svg class="i"><use href="#i-fullscreen"/></svg><span>Layar Penuh</span>';
+        fullPageBtn.title = 'Mode Layar Penuh (Kanvas Luas)';
       }
     }
     setTimeout(fitCanvas, 60);
   }
 
   if (fullPageBtn) fullPageBtn.addEventListener('click', () => toggleFullPage());
-  if (exitFullPageBtn) exitFullPageBtn.addEventListener('click', () => toggleFullPage(false));
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && board && board.classList.contains('is-fullpage')) {
       toggleFullPage(false);

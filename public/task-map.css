@@ -320,7 +320,7 @@
   .tm-cell:nth-child(4) { border-left: 0; }
 }
 @media (max-width: 760px) {
-  .tm-wrap { padding: 10px 12px 24px; gap: 10px; max-width: 100%; overflow-x: hidden; }
+  .tm-wrap { padding: 10px 12px calc(88px + env(safe-area-inset-bottom)); gap: 10px; max-width: 100%; overflow-x: hidden; }
   .tm-rail, .tm-board, .tm-strip { min-width: 0; max-width: 100%; }
   .canvas-stage { height: clamp(240px, 36dvh, 330px); }
   .inspector {
@@ -350,15 +350,6 @@
   flex: 1 !important;
   height: calc(100vh - 54px) !important;
   border-radius: 0 !important;
-}
-.tm-exit-fullpage {
-  position: fixed;
-  top: 14px;
-  right: 18px;
-  z-index: 100000;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
 /* Agent working icon badge */

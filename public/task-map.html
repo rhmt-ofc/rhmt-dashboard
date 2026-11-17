@@ -57,7 +57,7 @@
       </span>
     </a>
     <span class="live-pill is-live" id="sseBadge"><i></i><span>SSE Live</span></span>
-    <a class="btn" href="/#githubCard"><svg class="i"><use href="#i-github"/></svg>Cloud Runners</a>
+    <a class="btn" href="/#githubCard" title="GitHub Actions · Cloud Runners"><svg class="i"><use href="#i-github"/></svg><span>GitHub Runners</span></a>
     <a class="btn" href="/"><svg class="i"><use href="#i-home"/></svg>Ops Deck</a>
   </header>
 
@@ -93,10 +93,6 @@
 
     <!-- n8n Workflow Board -->
     <section class="tm-board" aria-label="Workflow eksekusi kluster n8n">
-      <button type="button" class="btn btn--primary tm-exit-fullpage" id="exitFullPageBtn" hidden title="Kembali ke tampilan standar (Esc)">
-        <svg class="i"><use href="#i-close"/></svg><span>Kembali ke Semula</span>
-      </button>
-
       <div class="tm-toolbar">
         <div class="tm-legend">
           <span><i class="run"></i>Aktif / Mengalir</span>
@@ -154,6 +150,15 @@
     <div class="insp-body" id="inspBody"></div>
   </aside>
 
-  <script src="./task-map.js?v=17948300" defer></script>
+  <nav class="dock" aria-label="Navigasi cepat">
+    <a href="/"><svg class="i"><use href="#i-home"/></svg>Ops Deck</a>
+    <a href="/#node1"><svg class="i"><use href="#i-vps"/></svg>VPS-1</a>
+    <a href="/#node2"><svg class="i"><use href="#i-vps"/></svg>VPS-2</a>
+    <a href="/task-map.html" class="act"><svg class="i"><use href="#i-step"/></svg>Task Map</a>
+    <a href="/#quota"><svg class="i"><use href="#i-code"/></svg>Kuota</a>
+    <a href="/#githubCard"><svg class="i"><use href="#i-github"/></svg>Actions</a>
+  </nav>
+
+  <script src="./task-map.js?v=17948301" defer></script>
 </body>
 </html>
