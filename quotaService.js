@@ -29,7 +29,8 @@ let vps1State = {
     uptime: null,
     cores: null,
     loadavg: [0, 0, 0],
-    ram: { used: 0, total: 0, free: 0, pct: 0 }
+    ram: { used: 0, total: 0, free: 0, pct: 0 },
+    disk: { used: 0, total: 0, free: 0, pct: 0 }
 };
 
 function readJsonSafe(filePath) {
@@ -133,9 +134,23 @@ function extractQuotaDetails(groups) {
     const cla5 = findBucket(claGroup, '5h');
 
     const gemWeekly = normalizeBucket(gemW, false);
-    const gem5h = gem5 ? normalizeBucket(gem5, false) : normalizeBucket(null, gemWeekly.pctNum === 100);
+    const gem5h = gem5 ? normalizeBucket(gem5, false) : (gemW ? {
+        pct: gemWeekly.pct,
+        pctNum: gemWeekly.pctNum,
+        reset: '',
+        resetIso: null,
+        disabled: gemWeekly.disabled,
+        note: 'Ikut Weekly (Free)'
+    } : normalizeBucket(null, false));
     const claudeWeekly = normalizeBucket(claW, false);
-    const claude5h = cla5 ? normalizeBucket(cla5, false) : normalizeBucket(null, claudeWeekly.pctNum === 100);
+    const claude5h = cla5 ? normalizeBucket(cla5, false) : (claW ? {
+        pct: claudeWeekly.pct,
+        pctNum: claudeWeekly.pctNum,
+        reset: '',
+        resetIso: null,
+        disabled: claudeWeekly.disabled,
+        note: 'Ikut Weekly (Free)'
+    } : normalizeBucket(null, false));
 
     return {
         geminiWeekly: gemWeekly,
@@ -274,19 +289,24 @@ async function refreshAllQuotas() {
 
 async function pollVps1Metrics() {
     try {
-        const cmd = "echo \"$(hostname)|$(cut -d' ' -f1 /proc/uptime)|$(nproc)|$(cat /proc/loadavg | awk '{print $1,$2,$3}')|$(free -m | awk 'NR==2 {print $2,$3,$4}')\"";
+        const cmd = "echo \"$(hostname)|$(cut -d' ' -f1 /proc/uptime)|$(nproc)|$(cat /proc/loadavg | awk '{print $1,$2,$3}')|$(free -m | awk 'NR==2 {print $2,$3,$4}')|$(df -B1 / | awk 'NR==2 {print $2,$3,$4}')\"";
         const { stdout } = await execFileAsync(
             'ssh',
             ['-o', 'ConnectTimeout=3', '-o', 'BatchMode=yes', 'vps1', cmd],
             { timeout: 5000, encoding: 'utf8' }
         );
         const parts = stdout.trim().split('|');
-        if (parts.length === 5) {
+        if (parts.length >= 5) {
             const loads = parts[3].trim().split(/\s+/).map(Number);
             const mem = parts[4].trim().split(/\s+/).map(Number);
             const total = mem[0] || 2048;
             const used = mem[1] || 0;
             const free = mem[2] || Math.max(0, total - used);
+            const dk = (parts[5] || '').trim().split(/\s+/).map(Number);
+            const dkTotalGb = dk[0] ? Math.round((dk[0] / 1073741824) * 10) / 10 : 0;
+            const dkUsedGb = dk[1] ? Math.round((dk[1] / 1073741824) * 10) / 10 : 0;
+            const dkFreeGb = dk[2] ? Math.round((dk[2] / 1073741824) * 10) / 10 : Math.max(0, Math.round((dkTotalGb - dkUsedGb) * 10) / 10);
+            const dkPct = dk[0] > 0 ? Math.round((dk[1] / dk[0]) * 100) : 0;
             vps1State = {
                 hostname: parts[0] || 'rdev',
                 ip: '43.133.155.156',
@@ -301,6 +321,12 @@ async function pollVps1Metrics() {
                     total,
                     free,
                     pct: total > 0 ? Math.round((used / total) * 100) : 0
+                },
+                disk: {
+                    used: dkUsedGb,
+                    total: dkTotalGb,
+                    free: dkFreeGb,
+                    pct: dkPct
                 }
             };
         }
@@ -326,12 +352,90 @@ function loadInitialCache() {
     }
 }
 
+let claudeQuotaState = {
+    configured: false,
+    updatedAt: null,
+    data: null,
+    error: null
+};
+
+function readClaudeApiKey() {
+    const envKey = process.env.VANNAPI_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY;
+    if (envKey && envKey.trim()) return envKey.trim();
+    try {
+        const keyFile = '/root/.claude/vannapi_key';
+        if (fs.existsSync(keyFile)) {
+            const raw = fs.readFileSync(keyFile, 'utf8').trim();
+            if (raw) return raw;
+        }
+        const tokenTxt = '/root/token.txt';
+        if (fs.existsSync(tokenTxt)) {
+            const m = fs.readFileSync(tokenTxt, 'utf8').match(/sk-[A-Za-z0-9_-]{16,}/);
+            if (m) return m[0];
+        }
+    } catch (_) {}
+    return null;
+}
+
+async function pollClaudeQuota() {
+    const key = readClaudeApiKey();
+    if (!key) {
+        claudeQuotaState = { configured: false, updatedAt: new Date().toISOString(), data: null, error: 'Key belum diisi (/root/.claude/vannapi_key)' };
+        return claudeQuotaState;
+    }
+    try {
+        const res = await fetch('https://api-keycheck.pages.dev/api/check', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ key })
+        });
+        const data = await res.json();
+        claudeQuotaState = {
+            configured: true,
+            updatedAt: new Date().toISOString(),
+            data,
+            error: res.ok ? null : (data?.error || `HTTP ${res.status}`)
+        };
+    } catch (err) {
+        claudeQuotaState = {
+            configured: true,
+            updatedAt: new Date().toISOString(),
+            data: claudeQuotaState.data,
+            error: err.message
+        };
+    }
+    return claudeQuotaState;
+}
+
 function getQuotaSnapshot() {
     const activeEmail = getActiveTokenEmail();
     const accounts = quotaState.accounts.map(acc => ({
         ...acc,
         isActive: Boolean(activeEmail && acc.email && activeEmail.toLowerCase() === acc.email.toLowerCase())
     }));
+    if (claudeQuotaState.configured && claudeQuotaState.data) {
+        const d = claudeQuotaState.data;
+        const rem = Number(d.tokens || 0);
+        const today = Number(d.today || 0);
+        const totalEst = rem + today;
+        const pctNum = totalEst > 0 ? Math.min(100, Math.round((rem / totalEst) * 100)) : 100;
+        const reqs = d.days?.[0]?.req ?? 0;
+        accounts.push({
+            alias: 'vannapi',
+            name: d.name || '6945',
+            email: `Claude · ${d.seller || 'VannAPI'}`,
+            plan: { id: 'vannapi', name: 'Claude VannAPI', label: 'VannAPI' },
+            success: true,
+            fetchedAt: claudeQuotaState.updatedAt,
+            isActive: false,
+            details: {
+                geminiWeekly: { pct: `${pctNum}%`, pctNum, reset: `Today: ${today.toLocaleString('id-ID')} tok`, resetIso: null, disabled: false, note: `${rem.toLocaleString('id-ID')} tok` },
+                gemini5h: { pct: `${pctNum}%`, pctNum, reset: '', resetIso: null, disabled: false, note: `${reqs} req hari ini` },
+                claudeWeekly: { pct: `${pctNum}%`, pctNum, reset: d.until || 'No expiry', resetIso: null, disabled: false, note: `${rem.toLocaleString('id-ID')} tok` },
+                claude5h: { pct: '100%', pctNum: 100, reset: '', resetIso: null, disabled: false, note: 'Aktif' }
+            }
+        });
+    }
     const activeObj = accounts.find(a => a.isActive) || accounts[0] || null;
     return {
         updatedAt: quotaState.updatedAt,
@@ -340,7 +444,8 @@ function getQuotaSnapshot() {
         activeAccount: activeObj ? activeObj.name : null,
         activeEmail: activeEmail || (activeObj ? activeObj.email : null),
         activeModel: getActiveModel(),
-        accounts
+        accounts,
+        claudeQuota: claudeQuotaState
     };
 }
 
@@ -351,8 +456,10 @@ function getVps1Snapshot() {
 function startMonitors() {
     loadInitialCache();
     pollVps1Metrics();
+    pollClaudeQuota();
     refreshAllQuotas();
     setInterval(pollVps1Metrics, VPS1_POLL_MS).unref();
+    setInterval(pollClaudeQuota, 5 * 60 * 1000).unref();
     setInterval(refreshAllQuotas, REFRESH_INTERVAL_MS).unref();
 }
 

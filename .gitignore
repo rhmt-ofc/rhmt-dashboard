@@ -3,3 +3,6 @@ npm-debug.log*
 *.log
 data/live_quotas_cache.json
 .DS_Store
+*.png
+*.jpg
+*.mp4

@@ -29,7 +29,16 @@
   const BUCKETS = [['gemini5h', 'G5j'], ['geminiWeekly', 'GWk'], ['claude5h', 'C5j'], ['claudeWeekly', 'CWk']];
   const GEM_KEYS = ['gemini5h', 'geminiWeekly'];
   const CLA_KEYS = ['claude5h', 'claudeWeekly'];
-  const pctOf = b => b ? (b.disabled ? 0 : (b.pctNum ?? parseInt(b.pct, 10))) : null;
+  const pctOf = b => {
+    if (!b) return null;
+    if (b.disabled) return 0;
+    if (typeof b.pctNum === 'number' && !Number.isNaN(b.pctNum)) return b.pctNum;
+    if (typeof b.pct === 'string') {
+      const parsed = parseInt(b.pct, 10);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    return null;
+  };
   const isClaudeModel = m => /claude|opus|sonnet|gpt/i.test(m || '');
   const famMin = (a, keys) => {
     const vs = keys.map(k => pctOf(a?.details?.[k])).filter(v => v != null);
@@ -109,7 +118,11 @@
     const l1 = v1.loadavg?.[0] ?? 0, lp1 = Math.round(l1 / (v1.cores || 1) * 100);
     $('n1LoadV').innerHTML = `<b>${l1}</b><span> · ${v1.cores || '--'} vCPU</span>`;
     setFill('n1Load', lp1, lvl(lp1, true));
-    $('n1Foot').innerHTML = `<span>uptime <b>${up(v1.uptime)}</b></span><span>port <b>${v1.port ?? '--'}</b></span><span>cek <b>${v1.updatedAt ? new Date(v1.updatedAt).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }) + ' WIB' : '--'}</b></span>`;
+    const dk1 = v1.disk || {};
+    $('n1DiskV').innerHTML = dk1.total ? `<b>${dk1.used}</b><span> / ${dk1.total} GB (sisa ${dk1.free} GB)</span>` : '--';
+    setFill('n1Disk', dk1.pct, lvl(dk1.pct, true));
+    const c1 = d.cluster?.vps1 || {};
+    $('n1Foot').innerHTML = `<span>uptime <b>${up(v1.uptime)}</b></span><span>bot <b>${c1.waBot === 'online' ? 'wa✓' : 'wa✗'} · ${c1.tgBot === 'online' ? 'tg✓' : 'tg✗'}</b></span><span>cek <b>${v1.updatedAt ? new Date(v1.updatedAt).toLocaleTimeString('id-ID', { hour12: false, timeZone: 'Asia/Jakarta' }) + ' WIB' : '--'}</b></span>`;
 
     $('n2Sub').innerHTML = `${esc(v2.hostname || '--')} · ${renderIp(v2.ip)}`;
     const t2 = $('n2Tag'); t2.className = 'tag ok'; t2.textContent = 'online';
@@ -119,7 +132,7 @@
     $('n2RamV').innerHTML = `<b>${(r2.used / 1024).toFixed(1)}</b><span> / ${(r2.total / 1024).toFixed(1)} GB</span>`;
     setFill('n2Ram', r2.pct, lvl(r2.pct, true));
     const dk = v2.disk || {};
-    $('n2DiskV').innerHTML = `<b>${dk.used}</b><span> / ${dk.total} GB</span>`;
+    $('n2DiskV').innerHTML = `<b>${dk.used}</b><span> / ${dk.total} GB (sisa ${dk.free} GB)</span>`;
     setFill('n2Disk', dk.pct, lvl(dk.pct, true));
     $('n2Foot').innerHTML = `<span>uptime <b>${up(v2.uptime)}</b></span><span>${v2.cores} vCPU</span><span>net <b>${last.netKb ?? 0} KB/s</b></span>`;
   }
@@ -143,7 +156,7 @@
       : act ? `${famLabel} lebih lega dari ${act.alias} (min ${score(act)}%). Layak dipakai saat kuota aktif menipis.` : 'Kandidat terbaik di pool saat ini.';
     $('pickGrid').innerHTML = BUCKETS.map(([k, l]) => {
       const p = pctOf(best.details[k]);
-      return `<div class="mini"><dt>${l}</dt><dd style="color:var(--${lvl(p) === 'ok' ? 'ink' : lvl(p) === 'warn' ? 'warn' : 'bad'})">${p ?? '--'}%</dd></div>`;
+      return `<div class="mini"><dt>${l}</dt><dd style="color:var(--${lvl(p) === 'ok' ? 'ink' : lvl(p) === 'warn' ? 'warn' : 'bad'})">${p != null ? p + '%' : '--'}</dd></div>`;
     }).join('');
   }
 
@@ -167,11 +180,14 @@
     const ago = d.quotaUpdatedAt ? Math.round((Date.now() - new Date(d.quotaUpdatedAt)) / 1000) : null;
     $('quotaSub').textContent = d.quotaRefreshing ? 'Menyinkronkan via agy…' : ago == null ? 'Belum tersinkron' : `Disinkronkan ${ago < 60 ? ago + ' dtk' : Math.floor(ago / 60) + ' mnt'} lalu`;
     const BUCKET_LABELS = { gemini5h: 'Gemini 5 jam', geminiWeekly: 'Gemini mingguan', claude5h: 'Claude 5 jam', claudeWeekly: 'Claude mingguan' };
+    const VANN_LABELS = { gemini5h: 'Request Hari Ini', geminiWeekly: 'Sisa Saldo', claude5h: 'Aktif Sampai', claudeWeekly: 'Terpakai Hari Ini' };
     $('matrix').innerHTML = list.map(a => {
+      const isVann = a.alias === 'vannapi' || a.plan?.id === 'vannapi';
+      const labelsMap = isVann ? VANN_LABELS : BUCKET_LABELS;
       const cells = BUCKETS.map(([k]) => {
         const b = a.details?.[k], p = pctOf(b), c = lvl(p);
         const sub = b?.disabled ? 'nonaktif' : b?.note || (left(toDate(b)) ? 'reset ' + left(toDate(b)) : '');
-        return `<td data-label="${BUCKET_LABELS[k]}"><div class="cell"><div class="cell-top">${p ?? '--'}%<span>${esc(sub)}</span></div><div class="track"><div class="fill ${c}" style="transform:scaleX(${(p || 0) / 100})"></div></div></div></td>`;
+        return `<td data-label="${labelsMap[k]}"><div class="cell"><div class="cell-top">${p != null ? p + '%' : '--'}<span>${esc(sub)}</span></div><div class="track"><div class="fill ${c}" style="transform:scaleX(${(p || 0) / 100})"></div></div></div></td>`;
       }).join('');
       const gMin = famMin(a, GEM_KEYS);
       const cMin = famMin(a, CLA_KEYS);
@@ -237,11 +253,11 @@
     if (S.filter) tasks = tasks.filter(t => `${t.title} ${t.channel} ${t.model} ${t.phase}`.toLowerCase().includes(S.filter));
     $('agentSub').textContent = ts.runningCount
       ? `${ts.runningCount} aktif · ${tasks.length} terpantau`
-      : `${tasks.length} task terakhir (AGY + Hermes)`;
+      : `${tasks.length} task terakhir (OpenCode + AGY + Hermes)`;
     $('agentList').innerHTML = tasks.slice(0, 5).map(t => {
       const cls = t.status === 'running' ? 'warn' : (t.status === 'error' ? 'bad' : 'ok');
       const dur = t.status === 'running' ? fmtElapsed(t.startTimeIso, t.duration) : (t.duration || '--');
-      const eng = t.engine === 'hermes' ? 'Hermes' : 'AGY';
+      const eng = t.engine === 'hermes' ? 'Hermes' : (t.engine === 'opencode' ? 'OpenCode' : 'AGY');
       const ch = CH[t.channel] || t.channel || 'CLI';
       return `<li><a class="live-item ${t.status === 'running' ? 'is-running' : ''}" href="/task-map?task=${encodeURIComponent(t.id)}">`
         + `<div class="live-top"><span class="live-title">${esc(t.title)}</span><span class="tag ${cls}">${esc(t.statusLabel || t.status)}</span></div>`

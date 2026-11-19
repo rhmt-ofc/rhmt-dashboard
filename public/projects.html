@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>rhmt ofc · Project Explorer</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <link rel="stylesheet" href="./base.css" />
+  <link rel="stylesheet" href="./deck.css" />
+  <style>
+    .proj-wrap { max-width: 1120px; margin: 0 auto; padding: 18px 16px 64px; }
+    .proj-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 16px 0; }
+    .proj-tabs { display: flex; gap: 8px; }
+    .proj-tab { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border, #2a2d36); background: var(--surface, #16181f); color: var(--ink-muted, #9aa0ad); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .proj-tab.active { background: var(--accent, #f5b942); color: #111; border-color: var(--accent, #f5b942); }
+    .proj-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .proj-input, .proj-select { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border, #2a2d36); background: var(--surface, #16181f); color: var(--ink, #f1f3f5); font-size: 13px; }
+    .proj-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .proj-table th, .proj-table td { padding: 11px 12px; border-bottom: 1px solid var(--border, #242730); text-align: left; }
+    .proj-table th { color: var(--ink-muted, #9aa0ad); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    .proj-name { font-weight: 600; color: var(--ink, #f1f3f5); }
+    .proj-path { font-family: monospace; font-size: 12px; color: var(--ink-muted, #9aa0ad); }
+    .proj-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(245, 185, 66, 0.14); color: #f5b942; }
+  </style>
+</head>
+<body>
+  <div class="proj-wrap">
+    <header style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border,#242730);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <a href="./" class="proj-tab">← Ops Deck</a>
+        <div>
+          <div style="font-size:16px;font-weight:700;">rhmt ofc · Project Explorer</div>
+          <div id="hostMeta" style="font-size:12px;color:var(--ink-muted,#9aa0ad);">Memuat data VPS...</div>
+        </div>
+      </div>
+      <div id="summaryMeta" style="font-size:12px;color:var(--ink-muted,#9aa0ad);">--</div>
+    </header>
+
+    <div class="proj-bar">
+      <div class="proj-tabs">
+        <button class="proj-tab" data-vps="vps1" onclick="switchVps('vps1')">VPS-1 · rdev</button>
+        <button class="proj-tab" data-vps="vps2" onclick="switchVps('vps2')">VPS-2 · worker</button>
+      </div>
+      <div class="proj-controls">
+        <input id="q" class="proj-input" type="search" placeholder="Cari folder project..." oninput="render()" />
+        <select id="sort" class="proj-select" onchange="render()">
+          <option value="size">Ukuran Terbesar</option>
+          <option value="date">Terbaru Update</option>
+          <option value="name">Nama A-Z</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card" style="overflow-x:auto;padding:0;">
+      <table class="proj-table">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Path</th>
+            <th>Ukuran</th>
+            <th>Terakhir Update</th>
+            <th>Git</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--ink-muted,#9aa0ad);">Memuat daftar project...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    let currentVps = params.get('vps') === 'vps1' ? 'vps1' : 'vps2';
+    let allProjects = [];
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return '--';
+      try {
+        return new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB';
+      } catch { return iso; }
+    }
+
+    function switchVps(vps) {
+      currentVps = vps;
+      history.replaceState(null, '', `?vps=${vps}`);
+      load();
+    }
+
+    async function load() {
+      document.querySelectorAll('.proj-tab[data-vps]').forEach(el => {
+        el.classList.toggle('active', el.dataset.vps === currentVps);
+      });
+      document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--ink-muted,#9aa0ad);">Memindai folder project...</td></tr>';
+      try {
+        const res = await fetch(`./api/vps-projects?vps=${currentVps}`);
+        const data = await res.json();
+        allProjects = data.projects || [];
+        document.getElementById('hostMeta').textContent = `${data.host || currentVps} · ${data.count || 0} folder`;
+        const totalBytes = allProjects.reduce((a, b) => a + (b.sizeBytes || 0), 0);
+        const totalGb = (totalBytes / 1073741824).toFixed(2);
+        document.getElementById('summaryMeta').textContent = `Total ukuran: ${totalGb} GB`;
+        render();
+      } catch (err) {
+        document.getElementById('tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#f87171;">Gagal memuat: ${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    function render() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const sort = document.getElementById('sort').value;
+      let list = allProjects.filter(p => !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q));
+      list.sort((a, b) => {
+        if (sort === 'date') return new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0);
+        if (sort === 'name') return a.name.localeCompare(b.name);
+        return (b.sizeBytes || 0) - (a.sizeBytes || 0);
+      });
+      if (!list.length) {
+        document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--ink-muted,#9aa0ad);">Tidak ada folder yang cocok.</td></tr>';
+        return;
+      }
+      document.getElementById('tbody').innerHTML = list.map(p => `
+        <tr>
+          <td class="proj-name">${esc(p.name)}</td>
+          <td class="proj-path">${esc(p.path)}</td>
+          <td><b>${esc(p.sizeFmt)}</b></td>
+          <td>${esc(fmtDate(p.updatedAt))}</td>
+          <td>${p.gitBranch ? `<span class="proj-badge">${esc(p.gitBranch)}</span>` : '<span style="color:var(--ink-muted,#666)">—</span>'}</td>
+        </tr>
+      `).join('');
+    }
+
+    load();
+  </script>
+</body>
+</html>

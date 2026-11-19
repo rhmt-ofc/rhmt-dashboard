@@ -18,6 +18,7 @@ try {
 
 const execFileAsync = promisify(execFile);
 const BRAIN_DIR = '/root/.gemini/antigravity-cli/brain';
+const CLAUDE_PROJECTS_DIR = '/root/.claude/projects/-root';
 const HERMES_HOME = '/root/.hermes';
 const HERMES_CRON_DIR = path.join(HERMES_HOME, 'cron');
 const HERMES_JOBS_FILE = path.join(HERMES_CRON_DIR, 'jobs.json');
@@ -39,6 +40,7 @@ let liveCluster = {
   },
   vps2: {
     agyProcs: 0,
+    opencodeProcs: 0,
     hermesWorkers: 0,
     browserProcs: 0,
     terminals: 0,
@@ -70,6 +72,16 @@ let fsWatchDebounce = null;
 let lastDigest = '';
 const activeWatchers = new Map();
 
+const ENGINE_STATE_FILE = '/root/wa2shell/session/engine_state.json';
+const ENGINE_FALLBACK = {
+  activeEngine: 'agy',
+  models: {
+    agy: 'gemini-3.8-flash-high',
+    opencode: 'openrouter/nvidia/nemotron-3.5-lightning:free',
+    hermes: 'nvidia/nemotron-3.5-lightning:free'
+  }
+};
+
 function readJsonSafe(filePath) {
   try {
     if (!fs.existsSync(filePath)) return null;
@@ -77,6 +89,18 @@ function readJsonSafe(filePath) {
   } catch (_) {
     return null;
   }
+}
+
+function readEngineSnapshot() {
+  const data = readJsonSafe(ENGINE_STATE_FILE);
+  if (!data || typeof data !== 'object') {
+    return { ...ENGINE_FALLBACK, updatedAt: null };
+  }
+  return {
+    activeEngine: ['agy', 'opencode', 'hermes'].includes(data.activeEngine) ? data.activeEngine : 'agy',
+    models: { ...ENGINE_FALLBACK.models, ...(data.models || {}) },
+    updatedAt: data.updatedAt || null
+  };
 }
 
 function getHermesConfigSummary() {
@@ -100,7 +124,7 @@ async function probeLocalProcesses() {
     const [psRes, sysRes] = await Promise.all([
       execFileAsync('bash', [
         '-lc',
-        'who 2>/dev/null | wc -l; echo "---"; ps -eo pid,comm,args --no-headers | grep -E "agy -p|hermes|systemd-run|playwright|chromium|google-chrome|verify_" | grep -v grep | head -n 16'
+        'who 2>/dev/null | wc -l; echo "---"; ps -eo pid,comm,args --no-headers | grep -E "agy -p|opencode run|hermes|systemd-run|playwright|chromium|google-chrome|verify_|wa2shell" | grep -v grep | head -n 20'
       ], { timeout: 2500, encoding: 'utf8' }).catch(() => ({ stdout: '0\n---\n' })),
       execFileAsync('systemctl', [
         'show', 'hermes-gateway',
@@ -112,13 +136,18 @@ async function probeLocalProcesses() {
     const [termRaw, procsRaw = ''] = (psRes.stdout || '').split('---');
     const lines = procsRaw.trim().split('\n').filter(Boolean);
     const agyCount = lines.filter(l => /\bagy\s+-p\b/.test(l)).length;
+    const opencodeCount = lines.filter(l => /\bopencode\s+run\b/.test(l)).length;
     const browserCount = lines.filter(l => /playwright|chromium|google-chrome/i.test(l)).length;
     const hermesWorkerCount = lines.filter(l => /hermes-worker|hermes\s+cron|systemd-run.*hermes/i.test(l)).length;
 
+    const waBotCount = lines.filter(l => /wa2shell|wa-bot/i.test(l)).length;
+
     liveCluster.vps2 = {
       agyProcs: agyCount,
+      opencodeProcs: opencodeCount,
       hermesWorkers: hermesWorkerCount,
       browserProcs: browserCount,
+      waBot: waBotCount > 0 ? 'online' : 'stopped',
       terminals: parseInt((termRaw || '0').trim(), 10) || 0,
       activeCmds: lines.slice(0, 6).map(l => l.trim().slice(0, 96)),
       updatedAt: new Date().toISOString()
@@ -226,6 +255,7 @@ function emitIfChanged(force = false) {
         vps1: data.cluster?.vps1,
         vps2: {
           agyProcs: data.cluster?.vps2?.agyProcs,
+          opencodeProcs: data.cluster?.vps2?.opencodeProcs,
           hermesWorkers: data.cluster?.vps2?.hermesWorkers,
           browserProcs: data.cluster?.vps2?.browserProcs,
           terminals: data.cluster?.vps2?.terminals,
@@ -239,6 +269,7 @@ function emitIfChanged(force = false) {
           lastRunAt: data.cluster?.hermes?.lastRunAt
         }
       },
+      engines: data.engines,
       tasks: data.tasks.map(t => [
         t.id, t.status, t.phase, t.stepCount, t.activeTools,
         t.errorTools, t.memSkillActive, t.lastUpdated, t.responseSnippet
@@ -326,9 +357,45 @@ function startTaskMapMonitor() {
   }
 }
 
-function detectChannel(rawContent) {
+const WA_SESSION_CACHE = new Set();
+let lastWaSessCheck = 0;
+
+function getKnownWaSessions() {
+  const now = Date.now();
+  if (now - lastWaSessCheck < 3000) return WA_SESSION_CACHE;
+  lastWaSessCheck = now;
+  WA_SESSION_CACHE.clear();
+
+  const files = [
+    '/root/wa2shell/session/agy_sessions.json',
+    '/root/wa2shell/data/sessions.json',
+    '/root/setup-bot-agen/data/sessions.json',
+    '/root/rhteaster-toolkit/data/sessions.json'
+  ];
+  for (const fp of files) {
+    if (!fs.existsSync(fp)) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          if (item?.conversationId) WA_SESSION_CACHE.add(item.conversationId);
+          if (item?.id) WA_SESSION_CACHE.add(item.id);
+        }
+      } else if (typeof data === 'object' && data !== null) {
+        for (const v of Object.values(data)) {
+          if (typeof v === 'string') WA_SESSION_CACHE.add(v);
+          if (v?.conversationId) WA_SESSION_CACHE.add(v.conversationId);
+        }
+      }
+    } catch (_) {}
+  }
+  return WA_SESSION_CACHE;
+}
+
+function detectChannel(rawContent, sessId = '') {
   const s = String(rawContent || '');
-  if (/\[WhatsApp|s\.whatsapp\.net|dari WhatsApp|wa-bot|wa-agent-bot/i.test(s)) return 'whatsapp';
+  if (/\[WhatsApp|s\.whatsapp\.net|dari WhatsApp|wa-bot|wa-agent-bot|wa2shell|WhatsApp/i.test(s)) return 'whatsapp';
+  if (sessId && getKnownWaSessions().has(sessId)) return 'whatsapp';
   if (/rhmt_ofc|tg-agent-bot|Telegram/i.test(s)) return 'telegram';
   return 'cli';
 }
@@ -340,8 +407,11 @@ function cleanPromptText(raw) {
   text = text.replace(/<\/USER_REQUEST>[\s\S]*$/g, '').replace(/<ADDITIONAL_METADATA>[\s\S]*$/g, '');
 
   const baruIdx = text.lastIndexOf('[Instruksi/Pesan Baru]:');
+  const lanjutIdx = text.lastIndexOf('[Instruksi Lanjutan]:');
   if (baruIdx !== -1) {
     text = text.substring(baruIdx + '[Instruksi/Pesan Baru]:'.length);
+  } else if (lanjutIdx !== -1) {
+    text = text.substring(lanjutIdx + '[Instruksi Lanjutan]:'.length);
   } else {
     const markers = [
       'Instruksi tambahan:',
@@ -362,6 +432,7 @@ function cleanPromptText(raw) {
   text = text
     .replace(/<\/?USER_REQUEST>/g, '')
     .replace(/\[Lampiran[^\]]*\]/g, '')
+    .replace(/\[WhatsApp[^\]]*\]/g, '')
     .replace(/\(Catatan:[\s\S]*$/g, '')
     .replace(/^[\s"']+|[\s"']+$/g, '')
     .trim();
@@ -742,7 +813,7 @@ function getTaskMapData() {
 
       const turnItems = parsed.slice(lastUserIdx);
       const turnUser = turnItems.find(it => it.source === 'USER_EXPLICIT' || it.type === 'USER_INPUT') || parsed[0];
-      const channel = detectChannel(turnUser?.content || '');
+      const channel = detectChannel(turnUser?.content || '', sess.id);
       const prompt = cleanPromptText(turnUser?.content || '');
       const turnStart = turnUser?.created_at || firstTime;
       let turnEnd = lastTime;
@@ -856,9 +927,125 @@ function getTaskMapData() {
     }
   }
 
+  // Collect Claude Code tasks from /root/.claude/projects/-root/*.jsonl
+  const claudeTasks = [];
+  if (fs.existsSync(CLAUDE_PROJECTS_DIR)) {
+    try {
+      const cFiles = fs.readdirSync(CLAUDE_PROJECTS_DIR)
+        .filter(f => f.endsWith('.jsonl'))
+        .map(f => {
+          const p = path.join(CLAUDE_PROJECTS_DIR, f);
+          try { return { id: f.replace(/\.jsonl$/, ''), path: p, mtime: fs.statSync(p).mtimeMs }; } catch (_) { return null; }
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.mtime - a.mtime)
+        .slice(0, 5);
+
+      for (const cf of cFiles) {
+        let lines = [];
+        try { lines = fs.readFileSync(cf.path, 'utf8').trim().split('\n').filter(Boolean); } catch (_) { continue; }
+        if (!lines.length) continue;
+
+        let model = 'Opus 5.5';
+        let firstTime = '';
+        let lastTime = '';
+        let prompt = '';
+        let responseSnippet = '';
+        let totalTokens = 0;
+        const steps = [];
+        const counts = { code: 0, search: 0, browser: 0, git: 0, infra: 0, cron: 0, media: 0, subagent: 0, terminal: 0, vps1: 0 };
+
+        for (const line of lines) {
+          try {
+            const item = JSON.parse(line);
+            if (item.timestamp) {
+              if (!firstTime) firstTime = item.timestamp;
+              lastTime = item.timestamp;
+            }
+            if (item.type === 'attachment' && item.attachment?.type === 'model' && item.attachment.identity?.marketingName) {
+              model = item.attachment.identity.marketingName;
+            }
+            if (item.type === 'user' && item.message?.content) {
+              const txt = typeof item.message.content === 'string'
+                ? item.message.content
+                : Array.isArray(item.message.content)
+                ? item.message.content.map(c => c.text || '').join(' ')
+                : '';
+              if (txt.trim()) prompt = txt.trim();
+            }
+            if (item.type === 'assistant' && item.message) {
+              if (item.message.usage) {
+                totalTokens += (item.message.usage.input_tokens || 0) + (item.message.usage.output_tokens || 0);
+              }
+              const content = Array.isArray(item.message.content) ? item.message.content : [];
+              for (const blk of content) {
+                if (blk.type === 'text' && blk.text) {
+                  responseSnippet = blk.text.trim().slice(0, 140);
+                } else if (blk.type === 'tool_use') {
+                  const tName = blk.name || 'tool';
+                  const cat = /bash|exec|terminal/i.test(tName) ? 'terminal'
+                    : /read|write|edit|glob|grep/i.test(tName) ? 'code'
+                    : /web|search|fetch/i.test(tName) ? 'search'
+                    : /agent|task/i.test(tName) ? 'subagent' : 'terminal';
+                  counts[cat] = (counts[cat] || 0) + 1;
+                  const detail = blk.input ? JSON.stringify(blk.input).slice(0, 140) : '';
+                  steps.push({
+                    id: String(steps.length + 1),
+                    name: tName,
+                    category: cat,
+                    summary: tName,
+                    detail,
+                    touchesVps1: /vps1|43\.133\.155\.156/i.test(detail),
+                    time: item.timestamp || lastTime,
+                    status: 'done',
+                    error: ''
+                  });
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        const ageMs = now - cf.mtime;
+        const isRunning = ageMs < 15000;
+        const cleanTitle = (prompt || cf.id.slice(0, 8)).replace(/\s+/g, ' ').slice(0, 48);
+        const startMs = firstTime ? new Date(firstTime).getTime() : cf.mtime;
+        const endMs = lastTime ? new Date(lastTime).getTime() : cf.mtime;
+        const durSec = Math.max(1, Math.round((endMs - startMs) / 1000));
+        const durStr = durSec >= 60 ? `${Math.floor(durSec / 60)}m ${durSec % 60}s` : `${durSec}s`;
+
+        claudeTasks.push({
+          id: `claude-${cf.id}`,
+          shortId: cf.id.slice(0, 8),
+          title: cleanTitle,
+          prompt: prompt.slice(0, 180),
+          channel: /\[WhatsApp/i.test(prompt) ? 'whatsapp' : 'cli',
+          engine: 'claude',
+          status: isRunning ? 'running' : 'done',
+          statusLabel: isRunning ? 'Berjalan' : 'Selesai',
+          phase: isRunning ? 'tool' : 'done',
+          stepCount: steps.length,
+          startTimeIso: firstTime || new Date(cf.mtime).toISOString(),
+          duration: durStr,
+          tokenStr: totalTokens >= 1000 ? `${(totalTokens / 1000).toFixed(1)}k` : String(totalTokens),
+          model,
+          account: { alias: 'vannapi', email: 'Claude Code' },
+          responseSnippet: responseSnippet || 'Selesai',
+          counts,
+          activeTools: isRunning && steps.length ? [steps[steps.length - 1].category] : [],
+          errorTools: [],
+          memSkillActive: false,
+          vps1BridgeActive: false,
+          steps: steps.slice(-24),
+          lastUpdated: lastTime || new Date(cf.mtime).toISOString()
+        });
+      }
+    } catch (_) {}
+  }
+
   // Merge Hermes Cron worker tasks cleanly and sort newest/running first
   const cronTasks = buildHermesCronTasks(cfg);
-  const allTasks = [...tasks, ...cronTasks].sort((a, b) => {
+  const allTasks = [...tasks, ...claudeTasks, ...cronTasks].sort((a, b) => {
     if (a.status === 'running' && b.status !== 'running') return -1;
     if (b.status === 'running' && a.status !== 'running') return 1;
     return new Date(b.lastUpdated || 0).getTime() - new Date(a.lastUpdated || 0).getTime();
@@ -869,6 +1056,7 @@ function getTaskMapData() {
     tasks: allTasks,
     activeTaskId: activeTask ? activeTask.id : null,
     cluster: liveCluster,
+    engines: readEngineSnapshot(),
     activeAccount: activeAcctInfo,
     githubActions: typeof getGitHubActionsSnapshot === 'function' ? getGitHubActionsSnapshot() : null,
     serverTime: new Date().toISOString()
@@ -935,6 +1123,7 @@ module.exports = {
   getTaskMapData,
   getClusterSnapshot,
   getHermesDetails,
+  readEngineSnapshot,
   subscribeTaskMap,
   startTaskMapMonitor
 };

@@ -8,6 +8,7 @@ const {
     getTaskMapData,
     getClusterSnapshot,
     getHermesDetails,
+    readEngineSnapshot,
     subscribeTaskMap,
     startTaskMapMonitor
 } = require('./taskMapService');
@@ -263,6 +264,7 @@ function getStatusPayload() {
         vps2,
         vps1,
         cluster,
+        engines: cachedTaskSnap?.engines || readEngineSnapshot(),
         activeAccount: quotaSnap.activeAccount || '--',
         activeEmail: quotaSnap.activeEmail || '--',
         activeModel: quotaSnap.activeModel || 'Gemini 3.8 Flash',
@@ -428,6 +430,72 @@ app.post('/api/github-actions/cancel', async (req, res) => {
 
 app.get('/task-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'task-map.html'));
+});
+
+app.get('/projects', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'projects.html'));
+});
+
+function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / Math.pow(1024, i)).toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
+}
+
+app.get('/api/vps-projects', async (req, res) => {
+    const vps = req.query.vps === 'vps1' ? 'vps1' : 'vps2';
+    try {
+        if (vps === 'vps1') {
+            const script = [
+                'for d in /home/rdev/* /root/*; do',
+                '  [ -d "$d" ] || continue;',
+                '  b=$(basename "$d");',
+                '  case "$b" in .*|node_modules) continue;; esac;',
+                '  sz=$(du -sb "$d" 2>/dev/null | cut -f1);',
+                '  mt=$(stat -c %Y "$d" 2>/dev/null);',
+                '  gitb=$( [ -d "$d/.git" ] && git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "" );',
+                '  echo "$b|$d|${sz:-0}|${mt:-0}|$gitb";',
+                'done'
+            ].join(' ');
+            const { stdout } = await execFileAsync('ssh', ['-o', 'ConnectTimeout=4', '-o', 'BatchMode=yes', 'vps1', script], { timeout: 12000, encoding: 'utf8' });
+            const items = stdout.trim().split('\n').filter(Boolean).map(line => {
+                const [name, p, szStr, mtStr, gitBranch] = line.split('|');
+                const sizeBytes = Number(szStr) || 0;
+                const mtime = Number(mtStr) ? new Date(Number(mtStr) * 1000).toISOString() : null;
+                return { name, path: p, sizeBytes, sizeFmt: formatBytes(sizeBytes), updatedAt: mtime, isGit: Boolean(gitBranch), gitBranch: gitBranch || null };
+            }).sort((a, b) => b.sizeBytes - a.sizeBytes);
+            return res.json({ vps: 'vps1', host: 'rdev (43.133.155.156)', count: items.length, projects: items, fetchedAt: new Date().toISOString() });
+        }
+
+        const rootDir = '/root';
+        const entries = fs.readdirSync(rootDir, { withFileTypes: true })
+            .filter(e => e.isDirectory() && !e.name.startsWith('.'));
+        const items = await Promise.all(entries.map(async (e) => {
+            const fullPath = path.join(rootDir, e.name);
+            let sizeBytes = 0;
+            let updatedAt = null;
+            let gitBranch = null;
+            try {
+                updatedAt = fs.statSync(fullPath).mtime.toISOString();
+            } catch (_) {}
+            try {
+                const { stdout } = await execFileAsync('du', ['-sb', fullPath], { timeout: 5000, encoding: 'utf8' });
+                sizeBytes = Number(stdout.trim().split(/\s+/)[0]) || 0;
+            } catch (_) {}
+            if (fs.existsSync(path.join(fullPath, '.git'))) {
+                try {
+                    const { stdout } = await execFileAsync('git', ['-C', fullPath, 'rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 2000, encoding: 'utf8' });
+                    gitBranch = stdout.trim() || 'main';
+                } catch (_) { gitBranch = 'git'; }
+            }
+            return { name: e.name, path: fullPath, sizeBytes, sizeFmt: formatBytes(sizeBytes), updatedAt, isGit: Boolean(gitBranch), gitBranch };
+        }));
+        items.sort((a, b) => b.sizeBytes - a.sizeBytes);
+        return res.json({ vps: 'vps2', host: 'rhmtdev (168.144.101.145)', count: items.length, projects: items, fetchedAt: new Date().toISOString() });
+    } catch (err) {
+        return res.status(500).json({ error: err.message, vps, projects: [] });
+    }
 });
 
 app.get('/api/task-map', (req, res) => {
